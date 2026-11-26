@@ -1,5 +1,12 @@
 # Reprise du travail — yubaba's-town
 
+## Refonte 3D — phase 01, 26 novembre 2026
+
+- Phase 00 approuvée. Sauvegarde privée vérifiée sous `C:\Users\Samsung\Documents\YubabaTown_Backups\reference-20261126-170218`. Le commit de référence est `7991413`, sur lequel repose la branche `refonte/monde-vivant-3d`.
+- Le flux TCP, les tours et l’état de présentation sont séparés côté Godot. Les habitants sont indexés par `agent_id`. Le curseur couvre la séquence 0, le bilan SIR est normalisé et les matériaux de santé sont partagés.
+- Les 89 tests Python et les trois tests Godot locaux ont réussi. Le nouveau test compare les onze tours du run de référence lors de deux lectures, et couvre la reconnexion et la fragmentation UTF-8.
+- À 1152 × 720, médianes de 20,97 i/s en Forward+, 37,98 en Mobile et 36,40 en Compatibility. Mobile sur D3D12 est recommandé pour la future zone témoin. Les réglages du projet conservent Forward+. Attendre la validation du moteur et de la phase 01 avant de commencer la phase 02 ou de créer son commit. [Architecture et tests](docs/refonte_3d/PHASE_01_ARCHITECTURE.md) · [Comparatif des moteurs de rendu](docs/refonte_3d/COMPARATIF_RENDERERS.md)
+
 ## Refonte 3D — phase 00, 26 novembre 2026
 
 - [Référence technique et manifeste de sauvegarde](docs/refonte_3d/PHASE_00_REFERENCE.md). Le run témoin présente 494 événements identiques entre JSONL et copie SQLite, sept habitants, onze points jusqu’au tour 10 et un bilan S=5, I=0, R=2.

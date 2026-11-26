@@ -10,8 +10,8 @@ func verifier(condition: bool, message: String) -> void:
 
 func envoyer(seq: int, type_evt: String, payload: Dictionary, run_id: String = "demo", date: String = "test") -> void:
 	village.ajouter_evenement(JSON.stringify({"schema_version": 1, "event_id": run_id + str(seq),
-		"event_type": type_evt, "run_id": run_id, "agent_id": "Alice", "sequence": seq,
-		"sim_time": 0, "processed_at": date, "payload": payload}))
+		"event_type": type_evt, "run_id": run_id, "agent_id": payload.get("habitant", "Alice"), "sequence": seq - 1,
+		"sim_time": payload["tour"], "processed_at": date, "payload": payload}))
 
 func _initialize() -> void:
 	village.run_filtre = "demo"

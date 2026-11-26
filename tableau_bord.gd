@@ -371,12 +371,7 @@ func reponse(resultat: int, code: int, _entetes: PackedStringArray, corps: Packe
 			statut.text = "Démarrage non confirmé : réponse incomplète."
 			return
 		# Le filtre doit être posé avant toute reconnexion et survivre à vider().
-		village.run_filtre = str(rep["run_id"])
-		village.tcp.disconnect_from_host()
-		village.vider()
-		village.en_pause = false
-		village.bouton_pause.text = "Pause"
-		village.se_connecter()
+		village.changer_run(str(rep["run_id"]))
 		debut = Time.get_ticks_msec()
 		actif = true
 	elif route == "stop":

@@ -7,9 +7,12 @@ extends Node3D
 # Communication avec le backend Python par TCP / JSON
 # ============================================================
 
-const HOTE := "127.0.0.1"
-const PORT := 8765
-const SECONDES_PAR_TOUR := 1.5
+const EventStream = preload("res://godot/core/event_stream.gd")
+const TurnController = preload("res://godot/core/turn_controller.gd")
+const PresentationState = preload("res://godot/core/presentation_state.gd")
+
+signal evenement_applique(evenement: Dictionary)
+signal lecture_reinitialisee
 
 const COULEURS := {
 	"S": Color("#4caf50"),
@@ -61,64 +64,56 @@ var batiments := {
 	}
 }
 
-class Habitant extends RefCounted:
-	var nom: String = ""
-	var role: String = ""
-	var quartier: String = ""
-	var lieu: String = "Maison"
-
-	var pos: Vector3 = Vector3.ZERO
-	var cible: Vector3 = Vector3.ZERO
-
-	var etat: String = "S"
-	var confiance: float = 0.5
-	var croyance_puits: float = 0.0
-	var croyance_contact: float = 0.0
-
-	var regle: String = "(aucune décision encore)"
-	var detail: String = ""
-	var souvenirs: Array[String] = []
-
-	var vitesse: float = 3.0
+class VisuelHabitant extends RefCounted:
+	var pos := Vector3.ZERO
+	var cible := Vector3.ZERO
 	var personnage: Node3D
-	var couleur_originale: Color = Color.WHITE
+	var corps: MeshInstance3D
+	var anneau: MeshInstance3D
 
-
-# -------------------- Simulation -----------------------------
-
-var habitants: Dictionary = {}
-var evenements_par_tour: Dictionary = {}
-
-var run_filtre := ""
-var run_actif := ""
-var ids_recus: Dictionary = {}
-var sequences_recues: Dictionary = {}
-var tours_termines: Dictionary = {}
-var tours_appliques: Dictionary = {}
-var protocole_versionne := false
-var fin_run: Dictionary = {}
+var flux := EventStream.new()
+var lecture := TurnController.new()
+var presentation := PresentationState.new()
+var visuels: Dictionary = {}
+var materiaux_sante: Dictionary = {}
 var validation := false
 var debut_validation := 0
 var applications := 0
 var comptes_types: Dictionary = {}
-var rag_par_habitant: Dictionary = {}
-var tour_max: int = 0
-var tour: int = 0
-var minuteur: float = 0.0
-var en_pause: bool = false
-var selection: String = ""
+var selection := ""
 
-# Éléments repris de l'ancienne simulation 2D.
-var lieux_fermes: Dictionary = {}
-var annonce: String = ""
-var conv_tour: Array[Dictionary] = []
-
-# -------------------- Réseau TCP -----------------------------
-
-var tcp := StreamPeerTCP.new()
-var tampon := PackedByteArray()
-var connecte: bool = false
-var prochain_essai: float = 0.0
+# Accès maintenus pour le tableau de bord et les outils de validation.
+var habitants: Dictionary:
+	get: return presentation.habitants
+var rag_par_habitant: Dictionary:
+	get: return presentation.rag_par_habitant
+var annonce: String:
+	get: return presentation.annonce
+var evenements_par_tour: Dictionary:
+	get: return lecture.evenements_par_tour
+var tours_appliques: Dictionary:
+	get: return lecture.tours_appliques
+var fin_run: Dictionary:
+	get: return lecture.fin_run
+var tour: int:
+	get: return lecture.tour
+	set(valeur): lecture.tour = valeur
+var tour_max: int:
+	get: return lecture.tour_max
+var en_pause: bool:
+	get: return lecture.en_pause
+var run_filtre: String:
+	get: return flux.run_filtre
+	set(valeur): flux.run_filtre = valeur
+var run_actif: String:
+	get: return flux.run_actif
+	set(valeur): flux.run_actif = valeur
+var ids_recus: Dictionary:
+	get: return flux.ids_recus
+var conv_tour: Array[Dictionary]:
+	get: return presentation.conversations
+var lieux_fermes: Dictionary:
+	get: return presentation.lieux.lieux_fermes
 
 # -------------------- Interface ------------------------------
 
@@ -140,8 +135,13 @@ var bouton_pause: Button
 var camera: Camera3D
 
 
+func _init() -> void:
+	flux.evenement_recu.connect(enregistrer_evenement)
+	presentation.habitant_modifie.connect(actualiser_visuel)
+	presentation.lieu_modifie.connect(actualiser_fermeture)
+
+
 func _ready() -> void:
-	randomize()
 	for argument in OS.get_cmdline_user_args():
 		if argument == "--validation":
 			validation = true
@@ -160,9 +160,11 @@ func _ready() -> void:
 	if not validation:
 		tableau = preload("res://tableau_bord.gd").new()
 		tableau.village = self
+		evenement_applique.connect(tableau.recevoir)
+		lecture_reinitialisee.connect(tableau.effacer)
 		add_child(tableau)
 
-	se_connecter()
+	flux.connecter()
 
 
 # ============================================================
@@ -421,160 +423,41 @@ func creer_eclairage() -> void:
 # CONNEXION AU BACKEND PYTHON
 # ============================================================
 
-func se_connecter() -> void:
-	tcp = StreamPeerTCP.new()
-	tampon = PackedByteArray()
-	connecte = false
-
-	tcp.connect_to_host(HOTE, PORT)
-
-
-func lire_reseau(delta: float) -> void:
-	tcp.poll()
-
-	var statut := tcp.get_status()
-
-	if statut == StreamPeerTCP.STATUS_CONNECTED:
-		if not connecte:
-			connecte = true
-			# Conserver les IDs lors du rejeu du topic apres reconnexion.
-			pass
-
-		var n := tcp.get_available_bytes()
-
-		if n > 0:
-			var resultat := tcp.get_data(n)
-
-			if resultat[0] == OK:
-				tampon.append_array(resultat[1])
-				traiter_tampon()
-
-	elif statut == StreamPeerTCP.STATUS_NONE \
-	or statut == StreamPeerTCP.STATUS_ERROR:
-		connecte = false
-		prochain_essai -= delta
-
-		if prochain_essai <= 0.0:
-			prochain_essai = 2.0
-			se_connecter()
-
-
-func traiter_tampon() -> void:
-	# Les événements sont délimités par un retour à la ligne.
-	var index := tampon.rfind(10)
-
-	if index < 0:
-		return
-
-	var complet := tampon.slice(0, index + 1)
-	tampon = tampon.slice(index + 1)
-
-	var texte := complet.get_string_from_utf8()
-
-	for ligne in texte.split("\n", false):
-		ajouter_evenement(ligne)
-
-
-# Enveloppe v1 : payload autoritaire, sequence globale consecutive (0 ou 1 initial).
 func ajouter_evenement(ligne: String) -> void:
-	var parseur := JSON.new()
-	if parseur.parse(ligne) != OK:
+	flux.ajouter_ligne(ligne)
+
+
+func enregistrer_evenement(e: Dictionary) -> void:
+	var t := int(e["tour"])
+	if not lecture.enregistrer(e):
 		return
-	var brut = parseur.data
-	if not brut is Dictionary:
-		return
-	var versionne: bool = brut.has("schema_version") or brut.has("payload")
-	var run_id := str(brut.get("run_id", ""))
-	if not run_filtre.is_empty() and run_id != run_filtre:
-		return
-	if not run_actif.is_empty() and run_id != run_actif:
-		return
-	var e: Dictionary = brut.duplicate(true)
-	if versionne:
-		if brut.get("schema_version", 0) != 1 or not brut.get("payload") is Dictionary:
-			return
-		if run_id.is_empty() or str(brut.get("event_id", "")).is_empty() or (not brut.get("sequence") is float and not brut.get("sequence") is int):
-			return
-		if float(brut["sequence"]) < 0 or float(brut["sequence"]) != floor(float(brut["sequence"])):
-			return
-		e.merge(brut["payload"], true)
-		e["type"] = brut.get("event_type", brut.get("type", ""))
-		for cle in ["event_id", "run_id", "sequence"]:
-			e[cle] = brut.get(cle, -1 if cle == "sequence" else "")
-		if not e.has("habitant"):
-			e["habitant"] = brut.get("agent_id", "")
-	var type_evt := str(e.get("type", ""))
-	if type_evt.is_empty() or (not e.has("tour") and type_evt != "run_fin"):
-		return
-	var t := int(e.get("tour", tour_max))
-	if t < 0:
-		return
-	var id := str(e.get("event_id", ""))
-	if not id.is_empty() and ids_recus.has(id):
-		return
-	if tours_appliques.has(t) and type_evt != "run_fin":
-		if versionne or protocole_versionne:
-			push_warning("Evenement tardif apres tour_fin : " + id)
-			return
-		if not id.is_empty():
-			ids_recus[id] = true
+	flux.confirmer(e)
+	if e["type"] == "run_fin":
+		for cle in ["comptes", "SIR", "sir"]:
+			if e.has(cle):
+				e[cle] = PresentationState.normaliser_sir(e[cle])
+	elif lecture.tours_appliques.has(t):
 		appliquer_evenements(t, [e])
-		return
-	if not run_id.is_empty():
-		run_actif = run_id
-	if not id.is_empty():
-		ids_recus[id] = true
-	if versionne:
-		protocole_versionne = true
-		var seq := int(e.get("sequence", -1))
-		if seq >= 0:
-			sequences_recues[seq] = true
-	if type_evt == "run_fin":
-		fin_run = e
-		return
-	if versionne:
+	elif e.has("schema_version"):
 		e["_reception_usec"] = Time.get_ticks_usec()
-		var produit := unix_utc(str(brut.get("processed_at", "")))
+		var produit := unix_utc(e["processed_at"])
 		var reception := Time.get_unix_time_from_system()
 		if produit >= 0.0 and reception >= produit:
 			delais_reception_ms += (reception - produit) * 1000.0
 			receptions_mesurees += 1
-	if not evenements_par_tour.has(t):
-		evenements_par_tour[t] = []
-	evenements_par_tour[t].append(e)
-	if type_evt == "tour_fin":
-		protocole_versionne = true
-		tours_termines[t] = e
-	tour_max = maxi(tour_max, t)
-
-
-func sequence_complete(seq: int) -> bool:
-	for i in range(1, seq + 1):
-		if not sequences_recues.has(i):
-			return false
-	return true
 
 
 func tour_disponible(t: int) -> bool:
-	if not evenements_par_tour.has(t):
-		return false
-	if not protocole_versionne:
-		return true
-	return tours_termines.has(t) and sequence_complete(int(tours_termines[t].get("sequence", -1)))
+	return lecture.disponible(t)
 
 
 func compter_sir() -> Dictionary:
-	var comptes := {"S": 0, "I": 0, "R": 0}
-	for h in habitants.values():
-		comptes[h.etat] += 1
-	return comptes
-
+	return presentation.compter_sir()
 
 var delais_reception_ms := 0.0
 var receptions_mesurees := 0
 var delais_application_ms := 0.0
 var applications_mesurees := 0
-var fin_presentee := false
 
 func unix_utc(date: String) -> float:
 	if not date.ends_with("+00:00") and not date.ends_with("Z"):
@@ -611,20 +494,12 @@ func verifier_fin_validation() -> void:
 		push_error("VALIDATION_TIMEOUT run=%s tour=%d appliques=%d" % [run_filtre, tour, applications])
 		get_tree().quit(1)
 		return
-	if fin_run.is_empty() or not tours_appliques.has(0) or tour < tour_max:
+	if not lecture.fin_disponible() or tour < tour_max:
 		return
-	var dernier := int(fin_run.get("tour", tour_max))
-	if tour < dernier or not tours_appliques.has(dernier):
-		return
-	if not sequence_complete(int(fin_run.get("sequence", -1))):
-		return
-	var final_sir = fin_run.get("comptes", fin_run.get("SIR", fin_run.get("sir", {})))
-	var sir_correct: bool = final_sir is Dictionary
-	var obtenu := compter_sir()
-	if sir_correct:
-		for etat in ["S", "I", "R"]:
-			if not final_sir.has(etat) or final_sir[etat] != obtenu[etat]:
-				sir_correct = false
+	var dernier := int(fin_run["tour"])
+	var final_sir := PresentationState.normaliser_sir(fin_run.get("comptes", fin_run.get("SIR", fin_run.get("sir", {}))))
+	var sir_correct := final_sir == compter_sir()
+
 	if not sir_correct:
 		push_error("VALIDATION: SIR final different ou absent: attendu=%s obtenu=%s" % [final_sir, compter_sir()])
 		get_tree().quit(1)
@@ -636,15 +511,18 @@ func verifier_fin_validation() -> void:
 	get_tree().quit(0)
 
 
+func changer_run(id: String) -> void:
+	flux.run_filtre = id
+	vider()
+	lecture.en_pause = false
+	if is_instance_valid(bouton_pause):
+		bouton_pause.text = "Pause"
+	flux.connecter()
+
+
 func vider() -> void:
-	evenements_par_tour.clear()
-	tour_max = 0
-	ids_recus.clear()
-	sequences_recues.clear()
-	tours_termines.clear()
-	fin_run.clear()
-	run_actif = ""
-	protocole_versionne = false
+	flux.vider()
+	lecture.vider()
 	delais_reception_ms = 0.0
 	receptions_mesurees = 0
 	delais_application_ms = 0.0
@@ -652,7 +530,6 @@ func vider() -> void:
 	redemarrer()
 	if is_instance_valid(tableau):
 		tableau.actualiser_delais()
-
 
 # ============================================================
 # HABITANTS ET DÉPLACEMENTS
@@ -672,29 +549,16 @@ func point_dans(lieu: String) -> Vector3:
 	)
 
 
-func creer_habitant(nom: String, evenement: Dictionary) -> void:
-	var h := Habitant.new()
-
-	h.nom = nom
-	h.etat = str(evenement.get("etat", "S"))
-	h.role = str(evenement.get("role", ""))
-	h.quartier = str(evenement.get("quartier", ""))
-	h.confiance = float(evenement.get("confiance", 0.5))
-	h.croyance_puits = float(evenement.get("croyance_puits", 0.0))
-	h.croyance_contact = float(evenement.get("croyance_contact", 0.0))
-	h.lieu = str(evenement.get("lieu", "Maison"))
-
-	if not COULEURS.has(h.etat):
-		h.etat = "S"
-
-	h.pos = point_dans(h.lieu)
-	h.cible = h.pos
+func creer_habitant(h: PresentationState.Habitant) -> void:
+	var visuel := VisuelHabitant.new()
+	visuel.pos = point_dans(h.lieu)
+	visuel.cible = visuel.pos
 
 	# Personnage construit avec des formes simples.
 	var personnage := Node3D.new()
-	personnage.name = "Habitant_" + nom
+	personnage.name = "Habitant_" + h.nom
 	add_child(personnage)
-	h.personnage = personnage
+	visuel.personnage = personnage
 
 	# Corps
 	var corps := MeshInstance3D.new()
@@ -704,10 +568,8 @@ func creer_habitant(nom: String, evenement: Dictionary) -> void:
 	corps.mesh = capsule
 	corps.position.y = 0.72
 
-	var mat_corps := StandardMaterial3D.new()
-	mat_corps.albedo_color = COULEURS[h.etat]
-	mat_corps.roughness = 0.8
-	corps.material_override = mat_corps
+	corps.material_override = materiau_sante(h.etat)
+	visuel.corps = corps
 	personnage.add_child(corps)
 
 	# Tête
@@ -725,7 +587,7 @@ func creer_habitant(nom: String, evenement: Dictionary) -> void:
 
 	# Nom affiché au-dessus du personnage
 	var nom_3d := Label3D.new()
-	nom_3d.text = nom
+	nom_3d.text = h.nom
 	nom_3d.position.y = 2.0
 	nom_3d.font_size = 32
 	nom_3d.pixel_size = 0.008
@@ -752,151 +614,47 @@ func creer_habitant(nom: String, evenement: Dictionary) -> void:
 
 	personnage.add_child(anneau)
 
-	habitants[nom] = h
-	actualiser_position(h)
+	visuel.anneau = anneau
+	personnage.position = visuel.pos
+	visuels[h.id] = visuel
 
 
-func actualiser_position(h: Habitant) -> void:
-	if not is_instance_valid(h.personnage):
+func materiau_sante(etat: String) -> Material:
+	if not materiaux_sante.has(etat):
+		materiaux_sante[etat] = materiau(COULEURS[etat], 0.8)
+	return materiaux_sante[etat]
+
+
+func actualiser_visuel(id: String, type_evt: String) -> void:
+	var h: PresentationState.Habitant = habitants[id]
+	if type_evt == "init":
+		creer_habitant(h)
 		return
-
-	h.personnage.position = h.pos
-
-	var anneau := h.personnage.get_node_or_null("AnneauRumeur")
-	if anneau:
-		anneau.visible = h.croyance_puits > 0.5
-
-	var corps := h.personnage.get_node_or_null("MeshInstance3D")
-	if corps and corps is MeshInstance3D:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = COULEURS.get(h.etat, COULEURS["S"])
-		corps.material_override = mat
+	var visuel: VisuelHabitant = visuels[id]
+	match type_evt:
+		"deplacement":
+			visuel.cible = point_dans(h.lieu)
+		"contamination", "guerison":
+			visuel.corps.material_override = materiau_sante(h.etat)
+		"croyance":
+			visuel.anneau.visible = h.croyance_puits > 0.5
 
 
 func appliquer_tour(t: int) -> void:
-	if tours_appliques.has(t) or not tour_disponible(t):
-		return
-	var evenements: Array = evenements_par_tour.get(t, []).duplicate()
-	if protocole_versionne:
-		evenements.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return int(a.get("sequence", -1)) < int(b.get("sequence", -1)))
-	appliquer_evenements(t, evenements)
-	tours_appliques[t] = true
+	var evenements := lecture.prendre(t)
+	if not evenements.is_empty():
+		appliquer_evenements(t, evenements)
 
 
 func appliquer_evenements(t: int, evenements: Array) -> void:
 	if t > 0:
-		conv_tour.clear()
-
+		presentation.conversations.clear()
 	for evenement in evenements:
-		var type_evt := str(evenement.get("type", ""))
-		if type_evt not in ["init", "deplacement", "contamination", "guerison", "decision", "souvenir", "croyance", "confiance", "mesure", "conversation", "rag", "tour_fin", "indicateurs", "appel_llm", "erreur_technique"]:
-			continue
-		var nom := str(evenement.get("habitant", ""))
-
-		if type_evt not in ["init", "mesure", "conversation", "tour_fin", "indicateurs", "appel_llm", "erreur_technique"] and not habitants.has(nom):
-			continue
-		if habitants.has(nom) and (evenement.has("rag") or evenement.has("documents")):
-			rag_par_habitant[nom] = evenement.get("rag", evenement.get("documents"))
-		if is_instance_valid(tableau):
-			tableau.recevoir(evenement)
-		match type_evt:
-			"init":
-				# Évite de créer deux fois le même personnage.
-				if not habitants.has(nom):
-					creer_habitant(nom, evenement)
-
-			"deplacement":
-				if habitants.has(nom):
-					var h: Habitant = habitants[nom]
-					var destination := str(evenement.get("vers", "Maison"))
-
-					if batiments.has(destination):
-						h.lieu = destination
-						h.cible = point_dans(destination)
-
-			"contamination":
-				if habitants.has(nom):
-					habitants[nom].etat = "I"
-
-			"guerison":
-				if habitants.has(nom):
-					habitants[nom].etat = "R"
-
-			"decision":
-				if habitants.has(nom):
-					habitants[nom].regle = str(
-						evenement.get("regle", "")
-					)
-					habitants[nom].detail = str(
-						evenement.get("detail", "")
-					)
-
-			"souvenir":
-				if habitants.has(nom):
-					var h: Habitant = habitants[nom]
-					h.souvenirs.append(
-						"Tour %d : %s" % [
-							t,
-							str(evenement.get("detail", ""))
-						]
-					)
-
-					if h.souvenirs.size() > 3:
-						h.souvenirs.pop_front()
-
-			"croyance":
-				if habitants.has(nom):
-					var h: Habitant = habitants[nom]
-					var cible_croyance := str(
-						evenement.get("cible", "")
-					)
-					var valeur := float(evenement.get("valeur", 0.0))
-
-					if cible_croyance == "puits":
-						h.croyance_puits = valeur
-					else:
-						h.croyance_contact = valeur
-					actualiser_position(h)
-
-			"confiance":
-				if habitants.has(nom):
-					habitants[nom].confiance = float(
-						evenement.get("valeur", habitants[nom].confiance)
-					)
-
-			"mesure":
-				var lieu_mesure := str(evenement.get("lieu", ""))
-				var action_mesure := str(evenement.get("action", ""))
-				if action_mesure == "fermeture":
-					lieux_fermes[lieu_mesure] = true
-				else:
-					lieux_fermes.erase(lieu_mesure)
-
-				annonce = "Conseil, tour %d : %s du lieu %s (%s)" % [
-					t,
-					action_mesure,
-					lieu_mesure,
-					str(evenement.get("motif", ""))
-				]
-				actualiser_fermeture(lieu_mesure)
-
-			"rag":
-				rag_par_habitant[nom] = evenement.get("rag", evenement.get("documents", evenement))
-			"conversation":
-				conv_tour.append({
-					"a": str(evenement.get("avec", "")),
-					"b": nom,
-					"msg": str(evenement.get("message", "puits")),
-					"ok": bool(evenement.get("accepte", false)),
-					"texte": str(evenement.get("texte", "")),
-					"reponse": str(evenement.get("reponse", ""))
-				})
-
-		preuve_application(evenement, t)
+		if presentation.appliquer(evenement, t):
+			evenement_applique.emit(evenement)
+			preuve_application(evenement, t)
 	if is_instance_valid(tableau):
 		tableau.actualiser_delais()
-
 
 func actualiser_fermeture(lieu: String) -> void:
 	if not batiments.has(lieu):
@@ -912,31 +670,22 @@ func actualiser_fermeture(lieu: String) -> void:
 
 
 func redemarrer() -> void:
-	for h in habitants.values():
-		if is_instance_valid(h.personnage):
-			h.personnage.queue_free()
+	for visuel in visuels.values():
+		if is_instance_valid(visuel.personnage):
+			visuel.personnage.queue_free()
 
-	habitants.clear()
-	tours_appliques.clear()
-	rag_par_habitant.clear()
+	visuels.clear()
+	presentation.vider()
+	lecture.rembobiner()
 	applications = 0
 	comptes_types.clear()
-	lieux_fermes.clear()
-	conv_tour.clear()
-	fin_presentee = false
-	annonce = ""
 	selection = ""
-	tour = 0
-	minuteur = 0.0
 
-	# Retire les marqueurs de fermeture et les textes de l'annonce.
 	for nom_lieu in batiments.keys():
 		actualiser_fermeture(str(nom_lieu))
 
-	if is_instance_valid(tableau):
-		tableau.effacer()
+	lecture_reinitialisee.emit()
 	actualiser_details()
-
 
 # ============================================================
 # INTERFACE UTILISATEUR
@@ -1031,7 +780,7 @@ func creer_interface() -> void:
 
 
 func basculer_pause() -> void:
-	en_pause = not en_pause
+	lecture.en_pause = not en_pause
 	bouton_pause.text = "Reprendre" if en_pause else "Pause"
 
 
@@ -1039,16 +788,17 @@ func actualiser_details() -> void:
 	if not is_instance_valid(panneau_details):
 		return
 
-	if selection == "" or not habitants.has(selection):
+	var id := presentation.resoudre(selection)
+	if id.is_empty():
 		panneau_details.visible = false
 		label_conversations.show()
 		panneau_conversations.visible = not label_conversations.text.is_empty()
 		return
 
-	var h: Habitant = habitants[selection]
+	var h: PresentationState.Habitant = habitants[id]
 	var dialogues := PackedStringArray()
 	for conversation in conv_tour:
-		if selection != conversation["a"] and selection != conversation["b"]:
+		if id != conversation["interlocuteur_id"] and id != conversation["auditeur_id"] and h.nom not in [conversation["a"], conversation["b"]]:
 			continue
 		if not conversation["texte"].is_empty():
 			dialogues.append("%s : %s" % [conversation["a"], conversation["texte"]])
@@ -1073,8 +823,8 @@ func actualiser_details() -> void:
 	if not dialogues.is_empty():
 		label_details.text += "\n\nDialogues du tour\n" + "\n".join(dialogues)
 	label_details.text += "\n\nSouvenirs :\n" + "\n".join(h.souvenirs)
-	if rag_par_habitant.has(selection):
-		label_details.text += "\nRAG : " + JSON.stringify(rag_par_habitant[selection])
+	if rag_par_habitant.has(id):
+		label_details.text += "\nRAG : " + JSON.stringify(rag_par_habitant[id])
 
 
 func actualiser_interface() -> void:
@@ -1105,7 +855,7 @@ func actualiser_interface() -> void:
 
 	label_reseau.text = (
 		"Pont Python : connecté"
-		if connecte
+		if flux.connecte
 		else "En attente du village"
 	)
 
@@ -1156,11 +906,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func selectionner_habitant(position_souris: Vector2) -> void:
-	var meilleur_nom := ""
+	var meilleur_id := ""
 	var meilleure_distance := 35.0
 
-	for nom in habitants:
-		var h: Habitant = habitants[nom]
+	for id in visuels:
+		var h: VisuelHabitant = visuels[id]
 
 		if not is_instance_valid(h.personnage):
 			continue
@@ -1173,37 +923,25 @@ func selectionner_habitant(position_souris: Vector2) -> void:
 
 		if distance < meilleure_distance:
 			meilleure_distance = distance
-			meilleur_nom = nom
+			meilleur_id = id
 
-	selection = meilleur_nom
+	selection = meilleur_id
 	actualiser_details()
 
 
 func _process(delta: float) -> void:
-	lire_reseau(delta)
-
-	if not tours_appliques.has(0) and tour_disponible(0):
-		appliquer_tour(0)
+	flux.lire(delta)
+	var suivant := lecture.prochain_tour(delta, validation)
+	if suivant >= 0:
+		appliquer_tour(suivant)
 
 	if not en_pause or validation:
-		minuteur += delta
-		if (validation or minuteur >= SECONDES_PAR_TOUR) and tours_appliques.has(0):
-			if tour_disponible(tour + 1):
-				minuteur = 0.0
-				tour += 1
-				appliquer_tour(tour)
-
-		# Déplacement progressif des habitants.
-		for h in habitants.values():
-			h.pos = h.pos.move_toward(
-				h.cible,
-				h.vitesse * delta
-			)
-			actualiser_position(h)
+		for visuel in visuels.values():
+			visuel.pos = visuel.pos.move_toward(visuel.cible, 3.0 * delta)
+			visuel.personnage.position = visuel.pos
 
 	actualiser_interface()
-	if not fin_presentee and not fin_run.is_empty() and tours_appliques.has(int(fin_run.get("tour", -1))):
-		fin_presentee = true
-		if is_instance_valid(tableau):
-			tableau.recevoir(fin_run)
+	if not lecture.fin_presentee and lecture.fin_disponible():
+		lecture.fin_presentee = true
+		evenement_applique.emit(fin_run)
 	verifier_fin_validation()
