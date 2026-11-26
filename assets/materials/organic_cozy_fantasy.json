@@ -1,0 +1,26 @@
+{
+  "vegetation": {
+    "sous_bois": "#304F35",
+    "feuillage": "#53783E",
+    "herbe": "#788F45",
+    "jeune_pousse": "#A6BB65"
+  },
+  "architecture": {
+    "bois_sombre": "#503326",
+    "bois": "#805034",
+    "bois_clair": "#C49A6C",
+    "enduit": "#EAD5B4"
+  },
+  "toitures": {
+    "ombre_tuile": "#79382E",
+    "terracotta": "#B95137",
+    "ocre": "#C38D48",
+    "ardoise": "#466D85"
+  },
+  "eau_et_lumiere": {
+    "eau_profonde": "#235D78",
+    "eau": "#397EAA",
+    "eau_claire": "#83C7D4",
+    "lumiere_chaude": "#E8AE52"
+  }
+}

@@ -1,5 +1,12 @@
 # Reprise du travail — yubaba's-town
 
+## Refonte 3D — phase 02, 26 novembre 2026
+
+- Phase 01 approuvée et committée en local dans `23dbf36`. Mobile/D3D12 est configuré dans `project.godot`. Rejeu principal confirmé à sept habitants, 494 événements, tour 10, onze points et S=5/I=0/R=2. Les 89 tests Python et trois tests Godot sont passés.
+- Blender 4.5.17 LTS est disponible dans le dossier utilisateur grâce à l’extraction du MSI officiel signé. Huit prototypes ont été générés depuis des sources Blender et vérifiés en GLB dans l’atelier Godot. Les deux références artistiques déposées ont été examinées.
+- L’atelier chargé a donné 35,79 i/s et un P95 de 30,42 ms à 1152 × 720. Une perte D3D12 lors d’une première lecture d’image a été observée, suivie de captures Mobile réussies. Mara est un prototype articulé doté de trois clips. [Pipeline et limites](docs/refonte_3d/PHASE_02_PIPELINE_ARTISTIQUE.md) · [Inventaire et captures](docs/refonte_3d/INVENTAIRE_ASSETS.md)
+- Les modèles historiques du village, le backend et les archives sont préservés. Attendre la revue visuelle et l’autorisation de commit de phase 02 avant de lancer la phase 03.
+
 ## Refonte 3D — phase 01, 26 novembre 2026
 
 - Phase 00 approuvée. Sauvegarde privée vérifiée sous `C:\Users\Samsung\Documents\YubabaTown_Backups\reference-20261126-170218`. Le commit de référence est `7991413`, sur lequel repose la branche `refonte/monde-vivant-3d`.
