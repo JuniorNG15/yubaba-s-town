@@ -1,0 +1,6 @@
+{
+  "strategie": "hybride", "agents_llm": ["Ilse"], "rag": true,
+  "graine": 42, "tours": 25, "pause": 0.15,
+  "beta": 0.25, "gamma": 0.1, "delai_bulletin": 2, "politique": "marche2",
+  "llm_timeout": 15, "llm_reessai_tours": 5, "delai_decision": 20
+}

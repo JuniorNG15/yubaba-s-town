@@ -1,66 +1,112 @@
-﻿import json
+﻿"""Pont JSON-lines Kafka vers Godot.
+
+Commande reproductible : toujours préciser le même run-id que le producteur :
+python backend/pont.py --topic evenements-monde-v1 --run-id demo-001
+Sans --run-id, le premier run v1 valide est sélectionné pour la connexion.
+"""
+import argparse
+import json
 import socket
-import time
+import sys
+from uuid import uuid4
+from confluent_kafka import Consumer, KafkaException
 
-from confluent_kafka import Consumer
+if __package__:
+    from .contrat import valider
+else:
+    from contrat import valider
 
-TOPIC = "evenements-monde"
-SERVEUR_KAFKA = "localhost:9092"
-HOTE, PORT = "127.0.0.1", 8765
-TYPES = ("init", "deplacement", "contamination", "guerison", "decision", "croyance", "souvenir")
+TOPIC = 'evenements-monde-v1'
+SERVEUR_KAFKA = 'localhost:9092'
+HOTE, PORT = '127.0.0.1', 8765
 
 
-def servir(client):
-    """Relit tout le topic depuis le début et le transmet à Godot."""
-    consommateur = Consumer({
-        "bootstrap.servers": SERVEUR_KAFKA,
-        "group.id": "pont-" + str(int(time.time())),
-        "auto.offset.reset": "earliest",
-    })
-    consommateur.subscribe([TOPIC])
+def _constante_invalide(valeur):
+    raise ValueError(f'Constante JSON interdite : {valeur}')
+
+
+def _objet_unique(paires):
+    objet = {}
+    for cle, valeur in paires:
+        if cle in objet:
+            raise ValueError(f'Clé JSON dupliquée : {cle}')
+        objet[cle] = valeur
+    return objet
+
+
+def servir(client, topic=TOPIC, run_id=None, bootstrap=SERVEUR_KAFKA):
+    """Transmet un run v1 ; déduplique par event_id pour cette connexion."""
+    consommateur = None
+    vus = set()
     envoyes = 0
     try:
+        consommateur = Consumer({
+            'bootstrap.servers': bootstrap,
+            'group.id': 'pont-' + str(uuid4()),
+            'auto.offset.reset': 'earliest',
+            'enable.auto.commit': False,
+        })
+        consommateur.subscribe([topic])
         while True:
             msg = consommateur.poll(0.5)
             if msg is None:
                 continue
             if msg.error():
-                print("Erreur Kafka :", msg.error())
+                print(f'Erreur Kafka : {msg.error()}', file=sys.stderr, flush=True)
                 continue
-            valeur = msg.value()
-            if json.loads(valeur.decode("utf-8")).get("type") not in TYPES:
+            try:
+                e = json.loads(msg.value(), parse_constant=_constante_invalide,
+                               object_pairs_hook=_objet_unique)
+                valider(e)
+                valeur = json.dumps(e, ensure_ascii=False, allow_nan=False).encode('utf-8')
+            except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError) as exc:
+                print(f'Événement ignoré : {exc}', file=sys.stderr, flush=True)
                 continue
-            client.sendall(valeur + b"\n")
+            if run_id is None:
+                run_id = e['run_id']
+                print(f'Run sélectionné : {run_id}', flush=True)
+            if e['run_id'] != run_id or e['event_id'] in vus:
+                continue
+            client.sendall(valeur + b'\n')
+            vus.add(e['event_id'])
             envoyes += 1
-    except OSError:
-        print(f"Godot s'est déconnecté ({envoyes} événements transmis).")
+    except OSError as exc:
+        print(f'Connexion Godot terminée ({envoyes} événements) : {exc}', flush=True)
     finally:
-        consommateur.close()
-        client.close()
+        try:
+            if consommateur is not None:
+                consommateur.close()
+        finally:
+            client.close()
 
 
 def main():
-    serveur = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    serveur.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    serveur.bind((HOTE, PORT))
-    serveur.listen(1)
-    serveur.settimeout(1.0)
-    print(f"Pont prêt sur {HOTE}:{PORT}. En attente de Godot... (Ctrl+C pour quitter)")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--topic', default=TOPIC)
+    parser.add_argument('--run-id')
+    parser.add_argument('--port', type=int, default=PORT)
+    parser.add_argument('--bootstrap', default=SERVEUR_KAFKA)
+    args = parser.parse_args()
     try:
-        while True:
-            try:
-                client, _ = serveur.accept()
-            except socket.timeout:
-                continue
-            print("Godot connecté.")
-            servir(client)
-            print("En attente de Godot...")
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as serveur:
+            serveur.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            serveur.bind((HOTE, args.port))
+            serveur.listen(1)
+            serveur.settimeout(1.0)
+            print(f'PONT_PRET {HOTE}:{args.port}', flush=True)
+            while True:
+                try:
+                    client, _ = serveur.accept()
+                except socket.timeout:
+                    continue
+                client.settimeout(5.0)
+                servir(client, args.topic, args.run_id, args.bootstrap)
     except KeyboardInterrupt:
-        print("Arrêt du pont.")
-    finally:
-        serveur.close()
+        return 0
+    except (OSError, KafkaException, ValueError) as exc:
+        print(f'Échec du pont : {exc}', file=sys.stderr, flush=True)
+        return 1
 
 
-if __name__ == "__main__":
-    main()
-
+if __name__ == '__main__':
+    sys.exit(main())

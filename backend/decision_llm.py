@@ -51,7 +51,8 @@ def bulletin_txt(n, total):
 def situation(m, h):
     lignes = [sante_txt(h.etat), contact_txt(h.croyance_contact), puits_txt(h.croyance_puits),
               confiance_txt(h.confiance), bulletin_txt(m.bulletin(), len(m.habitants))]
-    souvenirs = [x for x in h.memoire if x["importance"] >= 2][-3:]
+    souvenirs = h.retrouver_souvenirs(
+        f"{h.role} fièvre maladie puits contact école marché dispensaire", m.tour + 1, limite=4)
     if souvenirs:
         lignes.append("Ce que tu as vu ou appris récemment :")
         lignes += [f"- {x['detail']}" for x in souvenirs]
@@ -65,13 +66,15 @@ PESER = ("Pèse d'abord ce que tu crois et ta confiance dans le dispensaire, pui
          "puis ton rôle. Si le danger te paraît réel, reste chez toi ; s'il te paraît faible, ou si tu n'y crois pas, sors. ")
 
 
-def decider(m, h, variante="v1", k=0):
+def decider(m, h, variante="v1", k=0, documents=""):
     """Décision en deux temps : sortir/rester, puis le lieu. k fait tourner l'ordre des options."""
     T = m.tour + 1
     systeme = (f"Tu es {h.nom}, {h.role} du quartier {h.quartier} de Yubaba's Town, une petite ville de "
                f"{len(m.habitants)} habitants touchée par une maladie, la fièvre grise. "
                f"{ROLES.get(h.role, '')} Tu réponds uniquement par un objet JSON.")
     faits = situation(m, h)
+    if documents:
+        faits += "\n" + documents
     consigne = 'Que fais-tu ce tour ? Réponds par un JSON : {"raison": "une phrase courte", "choix": "sortir" ou "rester"}.'
     if variante == "v2":
         consigne = PESER + consigne

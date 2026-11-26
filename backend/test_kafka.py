@@ -1,34 +1,38 @@
 ﻿import json
 import time
+from uuid import uuid4
 from confluent_kafka import Consumer, Producer
 
 TOPIC = "evenements-monde"
 SERVEUR = "localhost:9092"
 
-# Envoi
-producteur = Producer({"bootstrap.servers": SERVEUR})
-evt = {"tour": 0, "habitant": "Mara", "type": "test", "message": "Bonjour Kafka"}
-producteur.produce(TOPIC, key="Mara", value=json.dumps(evt, ensure_ascii=False).encode("utf-8"))
-producteur.flush(10)
-print("Message envoyé.")
+def main():
+    """Test manuel réel ; aucun accès réseau lors de l'import par unittest."""
+    identifiant = str(uuid4())
+    producteur = Producer({"bootstrap.servers": SERVEUR, "message.timeout.ms": 10000})
+    erreurs = []
+    evt = {"tour": 0, "habitant": "Mara", "type": "test", "test_id": identifiant}
+    producteur.produce(TOPIC, key="Mara", value=json.dumps(evt).encode(),
+                       callback=lambda err, msg: erreurs.append(str(err)) if err else None)
+    if producteur.flush(12) or erreurs:
+        raise RuntimeError(f"Échec publication : {erreurs}")
+    consommateur = Consumer({"bootstrap.servers": SERVEUR, "group.id": "test-" + identifiant,
+                            "auto.offset.reset": "earliest", "enable.auto.commit": False})
+    try:
+        consommateur.subscribe([TOPIC])
+        fin = time.monotonic() + 15
+        while time.monotonic() < fin:
+            msg = consommateur.poll(0.5)
+            if msg is None or msg.error():
+                continue
+            e = json.loads(msg.value())
+            if e.get("test_id") == identifiant:
+                print("KAFKA_TEST_OK", identifiant)
+                return
+        raise TimeoutError("Le message de cet essai n'a pas été reçu")
+    finally:
+        consommateur.close()
 
-# Lecture
-consommateur = Consumer({
-    "bootstrap.servers": SERVEUR,
-    "group.id": "test-" + str(int(time.time())),
-    "auto.offset.reset": "earliest",
-})
-consommateur.subscribe([TOPIC])
-fin = time.time() + 15
-while time.time() < fin:
-    msg = consommateur.poll(1.0)
-    if msg is None:
-        continue
-    if msg.error():
-        print("Erreur :", msg.error())
-        continue
-    print("Message reçu :", json.loads(msg.value().decode("utf-8")))
-    break
-else:
-    print("Aucun message reçu en 15 secondes.")
-consommateur.close()
+
+if __name__ == "__main__":
+    main()

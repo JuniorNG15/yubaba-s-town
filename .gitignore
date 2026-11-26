@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 backend/events.jsonl
 .venv/
+.tools/
+main.gd.avant_9d
+*.avant_9d
+main.gd.avant_9d
