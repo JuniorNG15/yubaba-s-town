@@ -1,0 +1,4 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 30.0.101.2079 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":260,"chargement_ms":338.335,"fps":30.6807106439185,"mediane_ms":32.535,"mode":"Rejeu","objets":925,"p95_ms":34.326,"pilote":"opengl3","primitives":262772,"rendu":"gl_compatibility","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}

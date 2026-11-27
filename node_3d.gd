@@ -164,7 +164,7 @@ func _ready() -> void:
 		lecture_reinitialisee.connect(tableau.effacer)
 		add_child(tableau)
 
-	flux.connecter()
+	connecter_flux()
 
 
 # ============================================================
@@ -929,8 +929,16 @@ func selectionner_habitant(position_souris: Vector2) -> void:
 	actualiser_details()
 
 
-func _process(delta: float) -> void:
+func connecter_flux() -> void:
+	flux.connecter()
+
+
+func recevoir_flux(delta: float) -> void:
 	flux.lire(delta)
+
+
+func _process(delta: float) -> void:
+	recevoir_flux(delta)
 	var suivant := lecture.prochain_tour(delta, validation)
 	if suivant >= 0:
 		appliquer_tour(suivant)

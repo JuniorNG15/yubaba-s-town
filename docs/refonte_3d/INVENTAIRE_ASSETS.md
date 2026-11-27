@@ -25,6 +25,10 @@ Le compteur additionne les triangles des maillages uniques par fichier. Les nomb
 
 La V2 est issue du générateur `refine_assets.py`. Les trois sources et les trois GLB sont stockés dans leurs catégories respectives. Les enveloppes de bâtiment V2 conservent les collisions simplifiées et les ancres métier. [Comparaisons et limites](PHASE_02B_RAFFINEMENT_ARTISTIQUE.md)
 
+## Assemblage de la zone témoin
+
+La scène de phase 03 assemble les trois modèles V2 et les cinq accessoires et éléments naturels V1. Le relief, la rivière, la placette, le tablier du pont et la petite végétation de sol sont générés dans Godot. Les garde-corps du pont réutilisent la clôture V1. [Zone témoin](PHASE_03_ZONE_TEMOIN.md)
+
 Les huit modèles sont générés localement par les scripts du projet. Aucun modèle, texture, rig ni clip tiers n’a été incorporé. Les deux planches fournies restent des références visuelles. Leur provenance de dépôt est connue et leur éventuelle republication dépend des droits du propriétaire.
 
 ## Captures

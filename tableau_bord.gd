@@ -16,6 +16,7 @@ var village: Node3D
 var commande := HTTPRequest.new()
 var suivi := HTTPRequest.new()
 var action := ""
+var commandes_autorisees := true
 var panneau := PanelContainer.new()
 var colonne := VBoxContainer.new()
 var onglets := TabContainer.new()
@@ -338,7 +339,7 @@ func configuration() -> Dictionary:
 	return config
 
 func envoyer(route: String, charge: Dictionary) -> void:
-	if not action.is_empty():
+	if not commandes_autorisees or not action.is_empty():
 		return
 	action = route
 	demarrer.disabled = true
@@ -380,7 +381,7 @@ func reponse(resultat: int, code: int, _entetes: PackedStringArray, corps: Packe
 	statut.text = {"start": "Simulation démarrée", "stop": "Arrêt demandé", "inject": "Message en attente du prochain tour"}.get(route, "Terminé")
 
 func interroger() -> void:
-	if suivi.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+	if commandes_autorisees and suivi.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
 		suivi.request(API + "state")
 
 func etat_recu(resultat: int, code: int, _entetes: PackedStringArray, corps: PackedByteArray) -> void:

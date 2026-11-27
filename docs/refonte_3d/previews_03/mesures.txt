@@ -1,0 +1,41 @@
+﻿Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 30.0.101.2079 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":455,"chargement_ms":4678.978,"fps":39.5058128512056,"mediane_ms":24.988,"mode":"Rejeu","objets":1120,"p95_ms":27.93,"pilote":"opengl3","primitives":163904,"rendu":"gl_compatibility","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}
+renderer=gl_compatibility rss_bytes=569331712 exit=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+ERROR: Can't create buffer of size: 10368, error 0x887a0005.
+   at: buffer_create (drivers/d3d12/rendering_device_driver_d3d12.cpp:941)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://tableau_bord.gd:59)
+ERROR: Condition "!buffer.driver_id" is true. Returning: RID()
+   at: vertex_buffer_create (servers/rendering/rendering_device.cpp:3847)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://tableau_bord.gd:59)
+ERROR: Condition "!vertex_buffer_owner.owns(buf)" is true. Returning: RID()
+   at: vertex_array_create (servers/rendering/rendering_device.cpp:3954)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://tableau_bord.gd:59)
+ERROR: Can't create buffer of size: 3872, error 0x887a0005.
+   at: buffer_create (drivers/d3d12/rendering_device_driver_d3d12.cpp:941)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://tableau_bord.gd:59)
+ERROR: Condition "!index_buffer.driver_id" is true. Returning: RID()
+   at: index_buffer_create (servers/rendering/rendering_device.cpp:4064)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://tableau_bord.gd:59)
+ERROR: Condition "!index_buffer_owner.owns(p_index_buffer)" is true. Returning: RID()
+   at: index_array_create (servers/rendering/rendering_device.cpp:4090)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://tableau_bord.gd:59)
+ERROR: Can't create buffer of size: 1584, error 0x887a0005.
+   at: buffer_create (drivers/d3d12/rendering_device_driver_d3d12.cpp:941)
+   GDScript backtrace (most recent call first):
+       [0] legende (res://tableau_bord.gd:86)
+       [1] _draw (res://tableau_bord.gd:63)
+ERROR: Condition "!buffer.driver_id" is true. Returning: RID()
+   at: vertex_buffer_create (servers/rendering/rendering_device.cpp:3847)
+   GDScript backtrace (most recent call first):
+renderer=mobile rss_bytes=752291840 exit=-1
