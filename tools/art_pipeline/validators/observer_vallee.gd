@@ -1,6 +1,7 @@
 extends SceneTree
 
 const SCENE := preload("res://scenes/world/yubaba_valley.tscn")
+const URBANISME := preload("res://scenes/world/yubaba_urbanisme.tscn")
 const PLAN := preload("res://godot/world/plan_vallee.gd")
 const VUES := [
 	["vue_aerienne", Vector3(-6,9,-28), -.19,.87,151.0],
@@ -31,7 +32,7 @@ func executer() -> void:
 	dossier = args[0]
 	var duree := float(args[1])
 	var depart := Time.get_ticks_usec()
-	zone = SCENE.instantiate()
+	zone = (URBANISME if "--urbanisme" in args else SCENE).instantiate()
 	root.add_child(zone)
 	await RenderingServer.frame_post_draw
 	print("VALLEE " + JSON.stringify({"mode":zone.mode_zone,"resolution":str(root.size),

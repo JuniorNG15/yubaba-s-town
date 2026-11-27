@@ -57,6 +57,8 @@ func construire(plan: RefCounted,id: Vector2i,origine: Vector2i) -> Node3D:
 		var chemin: float = plan.chemin(p)
 		if h > 32 or chemin < 2.35 or plan.immerge(p.x,p.y):
 			continue
+		if plan.has_method("exclut_vegetation") and plan.exclut_vegetation(p):
+			continue
 		if plan.LIEUX.values().any(func(x: Vector2) -> bool: return x.distance_to(p)<5.3):
 			continue
 		var foret: float = plan.biome(p)
@@ -68,6 +70,8 @@ func construire(plan: RefCounted,id: Vector2i,origine: Vector2i) -> Node3D:
 				roseaux.append(pose(p,h,angle,rng.randf_range(1.2,2.1)).scaled_local(Vector3(.65,1.4,.65)))
 		elif foret > rng.randf_range(.20,1.3):
 			var taille := rng.randf_range(.78,1.35)
+			if plan.has_method("exclut_vegetation") and i%4 == 0:
+				sous_bois.append(pose(p+Vector2(.55,.4),h,angle,taille))
 			if i%3 == 0 or h>14:
 				sapins.append(pose(p,h,angle,taille))
 			elif i%7 == 0:

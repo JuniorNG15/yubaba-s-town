@@ -19,7 +19,7 @@ var compteur_secteurs := 0.0
 
 
 func creer_village() -> void:
-	terrain = PlanVallee.new()
+	terrain = creer_plan()
 	terrain.taille = PlanVallee.COTE
 	terrain.graine = graine_terrain
 	terrain.configurer()
@@ -53,6 +53,7 @@ func creer_village() -> void:
 			installer_lod(nom)
 		var demi := Vector2(2.8,2.15) if BATIMENTS_V2.has(nom) else Vector2(1.15,1.15)
 		obstacles.append(Rect2(p-demi,demi*2))
+	obstacles.append_array(obstacles_decoratifs())
 	navigation.construire(terrain,obstacles)
 	var decor := DecorTemoin.new()
 	for p in [Vector2(-18,0),Vector2(-10,6),Vector2(-35,-9),Vector2(18,-5)]:
@@ -60,6 +61,14 @@ func creer_village() -> void:
 	for p in [Vector2(-12,-3),Vector2(-36,-12)]:
 		decor.placer(self,DecorTemoin.CAISSE,terrain,p,.34)
 	installer_horizon()
+
+
+func creer_plan() -> RefCounted:
+	return PlanVallee.new()
+
+
+func obstacles_decoratifs() -> Array[Rect2]:
+	return []
 
 
 func installer_lod(nom: String) -> void:

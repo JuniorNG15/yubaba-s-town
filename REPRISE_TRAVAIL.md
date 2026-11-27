@@ -1,5 +1,12 @@
 # Reprise du travail — yubaba's-town
 
+## Refonte 3D — phase 05A, 27 novembre 2026
+
+- La phase 04 est la référence technique dans `62a9d3c`. La revue artistique a confirmé le besoin de retravailler la composition et les raccords de terrain. Le périmètre autorisé se limite à l’urbanisme et à la préparation du sol.
+- Scène `scenes/world/yubaba_urbanisme.tscn`, avec huit emplacements d’habitation, quatre parcelles de marché, six destinations historiques, terrasses, jardins et secteur artisanal. Les zones réservées et les volumes de prévisualisation guident la revue. La scène de référence reste accessible sous `scenes/world/yubaba_valley.tscn`.
+- Les 89 tests Python et six tests Godot passent. Le rejeu conserve l’état des onze tours, 494 événements, sept habitants, onze points et S=5/I=0/R=2 au tour 10. Quatre empreintes SHA-256 vérifiées.
+- À 1152 × 720, 32,57 i/s sur la place, 28,13 en immersion et 37,99 en traversée. P95 de 34,17 ms en traversée et pic résident de 543,85 Mio sur l’essai court. Le rapport regroupe les commandes, comparatifs, captures et limites. Le commit de 05A et la phase 05B attendent la validation. [Urbanisme et captures](docs/refonte_3d/PHASE_05A_URBANISME.md)
+
 ## Refonte 3D — phase 04, 27 novembre 2026
 
 - Zone témoin enregistrée dans `64c8a5b`, diagnostic graphique dans `46c1c7f`. Compatibility/OpenGL est maintenant la configuration du projet, après validation. Les deux commits sont locaux.

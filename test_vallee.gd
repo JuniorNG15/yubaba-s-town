@@ -1,7 +1,6 @@
 extends "res://test_zone_temoin.gd"
 
 const VALLEE := preload("res://scenes/world/yubaba_valley.tscn")
-const PLAN := preload("res://godot/world/plan_vallee.gd")
 var erreurs: Array[String] = []
 
 
@@ -11,14 +10,14 @@ func verifier(condition: bool, nom: String) -> void:
 
 
 func tester() -> void:
-	var vallee = VALLEE.instantiate()
+	var vallee = instancier_vallee()
 	var historique = load("res://main.tscn").instantiate()
 	for scene in [vallee,historique]:
 		scene.run_filtre = RUN
 		root.add_child(scene)
 		scene.set_process(false)
 	var plan = vallee.terrain
-	var copie := PLAN.new()
+	var copie: RefCounted = plan.get_script().new()
 	copie.graine = plan.graine
 	copie.configurer()
 	var gauche: Array = plan.carre(Vector2i(-64,-64)).surface_get_arrays(0)
@@ -72,5 +71,14 @@ func tester() -> void:
 	vallee.changer_run("autre")
 	verifier(vallee.habitants.is_empty() and vallee.visuels.is_empty() and vallee.routes.is_empty(),"nouveau run")
 	verifier(vallee.get_node("Maison").is_inside_tree(),"ancre persistante")
+	verifier_plan(plan)
 	print("TEST_VALLEE ", "OK" if erreurs.is_empty() else str(erreurs))
 	quit(0 if erreurs.is_empty() else 1)
+
+
+func instancier_vallee() -> Node3D:
+	return VALLEE.instantiate()
+
+
+func verifier_plan(_plan: RefCounted) -> void:
+	pass

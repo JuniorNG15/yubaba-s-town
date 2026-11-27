@@ -1,6 +1,7 @@
 extends SceneTree
 
 const VALLEE := preload("res://scenes/world/yubaba_valley.tscn")
+const URBANISME := preload("res://scenes/world/yubaba_urbanisme.tscn")
 const DUREE := 36.0
 const ROUTE := [
 	Vector2(-54,-22),Vector2(-36,-13),Vector2(-16,4),Vector2(9,-3),
@@ -15,7 +16,7 @@ func _initialize() -> void:
 
 
 func executer() -> void:
-	zone = VALLEE.instantiate()
+	zone = (URBANISME if "--urbanisme" in OS.get_cmdline_user_args() else VALLEE).instantiate()
 	root.add_child(zone)
 	zone.masquer_interface(true)
 	zone.aide_vallee.reparent(zone.interface)
