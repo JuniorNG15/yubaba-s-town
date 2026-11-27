@@ -1,0 +1,20 @@
+﻿Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+STABILITE {"appels":43,"duree_s":9.024539,"fps":37.010200742664,"images":334,"moteur":"mobile","p95_ms":30.665,"pilote":"d3d12","resolution":"(1152, 720)"}
+essai=1 exit=0 rss_bytes=367628288
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+STABILITE {"appels":43,"duree_s":60.023848,"fps":36.718738858595,"images":2204,"moteur":"mobile","p95_ms":30.692,"pilote":"d3d12","resolution":"(1152, 720)"}
+essai=2 exit=0 rss_bytes=347709440
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+STABILITE {"appels":43,"duree_s":9.004974,"fps":36.7574631531418,"images":331,"moteur":"mobile","p95_ms":30.49,"pilote":"d3d12","resolution":"(1152, 720)"}
+essai=3 exit=0 rss_bytes=348393472
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+STABILITE {"appels":43,"duree_s":3.013549,"fps":34.8426390279368,"images":105,"moteur":"mobile","p95_ms":32.312,"pilote":"d3d12","resolution":"(1152, 720)"}
+recadrage exit=0

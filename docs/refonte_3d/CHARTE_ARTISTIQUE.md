@@ -34,3 +34,5 @@ Le [nuancier JSON](../../assets/materials/organic_cozy_fantasy.json) est utilis�
 Maison 2 000–6 000 triangles, bâtiment important 4 000–10 000, habitant proche 3 000–8 000, arbre 500–2 000, petit accessoire 50–500. Vérifier ensemble silhouettes, matériaux, surfaces, mémoire, lisibilité et temps d’image. Un marché ouvert peut rester sous le budget indicatif d’un bâtiment important.
 
 La validation humaine doit porter en priorité sur la façade et la courbure de la toiture, la lecture du marché depuis la place, puis le visage et la continuité des articulations de Mara. Les poses montrent un essai de rig. Les volumes et la finition des références constituent la cible de la prochaine passe artistique.
+
+La passe 02B rend les tuiles lisibles par recouvrement et relief, ajoute une retombée aux bandes de toile et privilégie des profils continus pour les membres de Mara. Toute comparaison visuelle utilise le même fond minéral, la même lumière et les mêmes caméras sur les deux versions. [Raffinement et planches](PHASE_02B_RAFFINEMENT_ARTISTIQUE.md)

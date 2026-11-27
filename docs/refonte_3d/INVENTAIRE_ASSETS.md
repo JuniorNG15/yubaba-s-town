@@ -15,6 +15,16 @@ Sources dans `assets/source/blender/<catégorie>/`. Modèles dans `assets/models
 
 Le compteur additionne les triangles des maillages uniques par fichier. Les nombres de triangles et de surfaces ont été retrouvés à l’identique après import dans Godot. Les matériaux n’utilisent aucune texture image dans ce lot. Les scènes enveloppes ajoutent les collisions. Hauteurs mesurées après import de 3,83 m pour la maison, 3,29 m pour le marché et 1,93 m pour Mara. Mara comprend une armature de onze os et les pistes `Idle`, `Walk` et `Talk`.
 
+## Variantes phase 02B
+
+| Identifiant | Triangles | Sommets par primitive | Surfaces | Matériaux | GLB |
+|---|---:|---:|---:|---:|---:|
+| BLD_House_02 | 7 942 | 16 702 | 19 | 15 | 521 676 octets |
+| BLD_Market_02 | 4 516 | 10 680 | 19 | 13 | 373 296 octets |
+| CHR_Mara_02 | 3 776 | 3 869 | 12 | 12 | 264 312 octets |
+
+La V2 est issue du générateur `refine_assets.py`. Les trois sources et les trois GLB sont stockés dans leurs catégories respectives. Les enveloppes de bâtiment V2 conservent les collisions simplifiées et les ancres métier. [Comparaisons et limites](PHASE_02B_RAFFINEMENT_ARTISTIQUE.md)
+
 Les huit modèles sont générés localement par les scripts du projet. Aucun modèle, texture, rig ni clip tiers n’a été incorporé. Les deux planches fournies restent des références visuelles. Leur provenance de dépôt est connue et leur éventuelle republication dépend des droits du propriétaire.
 
 ## Captures

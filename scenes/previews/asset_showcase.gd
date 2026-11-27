@@ -4,9 +4,11 @@ const CATALOGUE := {
 	"BLD_House_01": "buildings", "BLD_Market_01": "buildings",
 	"CHR_Mara_01": "characters", "PROP_Lantern_01": "props",
 	"PROP_Fence_01": "props", "PROP_Crate_01": "props",
-	"NAT_Tree_01": "nature", "NAT_Rock_01": "nature"
+	"NAT_Tree_01": "nature", "NAT_Rock_01": "nature",
+	"BLD_House_02": "buildings", "BLD_Market_02": "buildings", "CHR_Mara_02": "characters"
 }
 
+const COMPARAISON := ["BLD_House_02", "CHR_Mara_02", "BLD_Market_02"]
 var camera := Camera3D.new()
 var plateau := Node3D.new()
 var clips := OptionButton.new()
@@ -30,22 +32,24 @@ func _ready() -> void:
 	plan.size = Vector2(180, 180)
 	sol.mesh = plan
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#788F45")
+	mat.albedo_color = Color("#b4aba0")
 	mat.roughness = 1.0
 	sol.material_override = mat
 	add_child(sol)
 	var soleil := DirectionalLight3D.new()
 	soleil.rotation_degrees = Vector3(-47, -36, 0)
-	soleil.light_color = Color("#fff1d9")
+	soleil.light_color = Color("#fff5e9")
+	soleil.light_energy = 0.82
 	soleil.shadow_enabled = true
+	soleil.shadow_blur = 1.6
 	add_child(soleil)
 	var monde := WorldEnvironment.new()
 	monde.environment = Environment.new()
 	monde.environment.background_mode = Environment.BG_COLOR
-	monde.environment.background_color = Color("#a7bec2")
+	monde.environment.background_color = Color("#c7c1b9")
 	monde.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	monde.environment.ambient_light_color = Color("#dce6df")
-	monde.environment.ambient_light_energy = 0.55
+	monde.environment.ambient_light_color = Color("#e4ebf1")
+	monde.environment.ambient_light_energy = 0.72
 	add_child(monde)
 	var ui := CanvasLayer.new()
 	add_child(ui)
@@ -75,7 +79,7 @@ func afficher(index: int) -> void:
 		plateau.remove_child(enfant)
 		enfant.queue_free()
 	lecteurs.clear()
-	var ids: Array = ["BLD_House_01", "CHR_Mara_01", "BLD_Market_01"] if index == 0 else [CATALOGUE.keys()[index - 1]]
+	var ids: Array = COMPARAISON if index == 0 else [CATALOGUE.keys()[index - 1]]
 	var absents := PackedStringArray()
 	for i in range(ids.size()):
 		var id: String = ids[i]
@@ -101,6 +105,9 @@ func afficher(index: int) -> void:
 			clips.set_item_metadata(clips.item_count - 1, [lecteur, clip])
 	clips.visible = clips.item_count > 1
 	distance = 19.0 if index == 0 else 8.5
+	cible.y = 1.05 if index > 0 and str(ids[0]).begins_with("CHR_") else 1.45
+	if index > 0 and str(ids[0]).begins_with("CHR_"):
+		distance = 4.1
 	cadrer()
 
 

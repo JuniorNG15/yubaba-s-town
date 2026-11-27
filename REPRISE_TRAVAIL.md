@@ -1,5 +1,11 @@
 # Reprise du travail — yubaba's-town
 
+## Refonte 3D — phase 02B, 26 novembre 2026
+
+- La V1 est préservée dans le commit technique local `f7639f7`. Les variantes `BLD_House_02`, `BLD_Market_02` et `CHR_Mara_02` ont chacune une source Blender et un GLB distincts. Les planches Godot comparent les versions sous le même éclairage, avec une séquence de marche pour Mara.
+- L’atelier V2 a tenu 60 s sous Mobile/D3D12 à 36,72 i/s, P95 30,69 ms. Les essais ne reproduisent pas la perte D3D12 antérieure et sa cause reste indéterminée. 89 tests Python et trois tests Godot passent, archives intactes.
+- Mara V2 reste un prototype. Pour la finition en gros plan, proposer une base stylisée retopologisée dans Blender et un contrôle des appuis. Attendre validation artistique et autorisation de commit avant toute phase 03. [Rapport et captures](docs/refonte_3d/PHASE_02B_RAFFINEMENT_ARTISTIQUE.md)
+
 ## Refonte 3D — phase 02, 26 novembre 2026
 
 - Phase 01 approuvée et committée en local dans `23dbf36`. Mobile/D3D12 est configuré dans `project.godot`. Rejeu principal confirmé à sept habitants, 494 événements, tour 10, onze points et S=5/I=0/R=2. Les 89 tests Python et trois tests Godot sont passés.
