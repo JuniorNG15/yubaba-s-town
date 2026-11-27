@@ -8,18 +8,25 @@ var elevation := 0.96
 var distance := 63.0
 var camera: Camera3D
 var terrain: RefCounted
+var limite_vue := 65.0
+var limite_cible := 29.0
+var recul_max := 76.0
+var accueil := Vector3(-3,0,2)
+var recul_aerien := 63.0
+var accueil_immersif := Vector3(-9,1.25,0)
+var hauteur_cible_sol := 0.0
 
 
 func choisir(index: int) -> void:
 	mode = index
 	match index:
 		0:
-			cible = Vector3(-3,0,2)
+			cible = accueil
 			azimut = -0.18
 			elevation = 0.96
-			distance = 63
+			distance = recul_aerien
 		1:
-			cible = Vector3(-9,1.25,0)
+			cible = accueil_immersif
 			azimut = 0.30
 			elevation = 0.11
 			distance = 10
@@ -43,8 +50,8 @@ func actualiser(delta: float, cible_suivi: Node3D = null) -> void:
 	if mode == 2 and is_instance_valid(cible_suivi):
 		cible = cible_suivi.global_position + Vector3.UP * 1.15
 	var vue := cible + distance*Vector3(sin(azimut)*cos(elevation),sin(elevation),cos(azimut)*cos(elevation))
-	vue.x = clampf(vue.x,-65,65)
-	vue.z = clampf(vue.z,-65,65)
+	vue.x = clampf(vue.x,-limite_vue,limite_vue)
+	vue.z = clampf(vue.z,-limite_vue,limite_vue)
 	vue.y = maxf(vue.y, terrain.hauteur_marche(vue.x,vue.z)+1.1)
 	var facteur := 1.0-exp(-10.0*delta)
 	camera.position = camera.position.lerp(vue, facteur)
@@ -62,8 +69,10 @@ func deplacer(delta: float) -> void:
 	var direction := Vector3(int(droite)-int(gauche),0,int(arriere)-int(avant))
 	if direction != Vector3.ZERO:
 		cible += direction.normalized().rotated(Vector3.UP,azimut)*delta*10
-		cible.x = clampf(cible.x,-29,29)
-		cible.z = clampf(cible.z,-29,29)
+		cible.x = clampf(cible.x,-limite_cible,limite_cible)
+		cible.z = clampf(cible.z,-limite_cible,limite_cible)
+		if hauteur_cible_sol > 0.0 and mode != 0:
+			cible.y = terrain.hauteur_marche(cible.x,cible.z)+hauteur_cible_sol
 
 
 func traiter(event: InputEvent) -> bool:
@@ -72,7 +81,7 @@ func traiter(event: InputEvent) -> bool:
 		elevation = clampf(elevation + event.relative.y*.008,.08,1.43)
 		return true
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		distance = clampf(distance * (.87 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.15),3.2,76)
+		distance = clampf(distance * (.87 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.15),3.2,recul_max)
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_HOME:

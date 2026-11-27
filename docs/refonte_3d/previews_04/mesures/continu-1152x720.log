@@ -1,0 +1,6 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 30.0.101.2079 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+VALLEE {"chargement_ms":4708.691,"mode":"Rejeu","pilote":"opengl3","profil":1,"rendu":"gl_compatibility","resolution":"(1152, 720)"}
+MESURE {"appels_max":278,"chargement_secteur_max_ms":6.464,"entrees":110,"fps":38.0106973305336,"max_ms":210.877,"p50_ms":24.401,"p95_ms":40.781,"p99_ms":45.26,"primitives_max":221846,"s":600.015301,"secteurs":4,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"traversee"}
+RAM_PIC_MIO=565.09 RAM_DERNIER_MIO=192.05 SORTIE=0

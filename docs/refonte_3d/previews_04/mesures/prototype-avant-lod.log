@@ -1,0 +1,35 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 30.0.101.2079 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+VALLEE {"chargement_ms":5343.167,"mode":"Rejeu","pilote":"opengl3","profil":1,"rendu":"gl_compatibility","resolution":"(1152, 720)"}
+SCRIPT ERROR: Invalid call to function 'immerge' in base 'RefCounted (plan_vallee.gd)'. Expected 2 argument(s).
+   at: carte (res://tools/art_pipeline/validators/observer_vallee.gd:104)
+   GDScript backtrace (most recent call first):
+       [0] carte (res://tools/art_pipeline/validators/observer_vallee.gd:104)
+       [1] captures (res://tools/art_pipeline/validators/observer_vallee.gd:68)
+       [2] executer (res://tools/art_pipeline/validators/observer_vallee.gd:41)
+SCRIPT ERROR: Invalid call to function 'immerge' in base 'RefCounted (plan_vallee.gd)'. Expected 2 argument(s).
+   at: carte (res://tools/art_pipeline/validators/observer_vallee.gd:104)
+   GDScript backtrace (most recent call first):
+       [0] carte (res://tools/art_pipeline/validators/observer_vallee.gd:104)
+       [1] captures (res://tools/art_pipeline/validators/observer_vallee.gd:69)
+       [2] executer (res://tools/art_pipeline/validators/observer_vallee.gd:41)
+PNG res://docs/refonte_3d/previews_04/vallee_vue_aerienne.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_quartier_haut.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_quartier_bas.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_place_centrale.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_foret.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_riviere.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_cascade.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_montagnes.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_vue_immersive.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_suivi_mara.png 0
+PNG res://docs/refonte_3d/previews_04/vallee_secteurs_actifs.png 0
+MESURE {"appels_max":303,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":23.6093667336042,"max_ms":59.147,"p50_ms":41.742,"p95_ms":44.393,"p99_ms":59.127,"primitives_max":296752,"s":6.014562,"secteurs":6,"sir":{"I":0,"R":2,"S":5},"tour":9,"vue":"vue_aerienne"}
+MESURE {"appels_max":301,"chargement_secteur_max_ms":2.764,"entrees":2,"fps":34.6412053807118,"max_ms":36.337,"p50_ms":28.841,"p95_ms":30.866,"p99_ms":35.923,"primitives_max":254855,"s":6.00441,"secteurs":7,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"vue_immersive"}
+MESURE {"appels_max":253,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":35.4490597012094,"max_ms":31.189,"p50_ms":28.392,"p95_ms":29.988,"p99_ms":30.382,"primitives_max":172384,"s":6.008622,"secteurs":7,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"foret"}
+MESURE {"appels_max":261,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":30.2729992458364,"max_ms":45.319,"p50_ms":32.655,"p95_ms":34.846,"p99_ms":45.108,"primitives_max":212431,"s":6.011958,"secteurs":7,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"cascade"}
+MESURE {"appels_max":235,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":35.4165291435635,"max_ms":40.293,"p50_ms":28.215,"p95_ms":30.451,"p99_ms":35.904,"primitives_max":165980,"s":6.014141,"secteurs":7,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"quartier_haut"}
+MESURE {"appels_max":236,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":35.3471119584092,"max_ms":34.498,"p50_ms":28.445,"p95_ms":30.279,"p99_ms":31.206,"primitives_max":168387,"s":6.025952,"secteurs":7,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"place_centrale"}
+MESURE {"appels_max":198,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":37.4987937887998,"max_ms":30.281,"p50_ms":26.531,"p95_ms":28.461,"p99_ms":28.726,"primitives_max":132337,"s":6.000193,"secteurs":7,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"suivi_mara"}
+MESURE {"appels_max":302,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":27.763101939793,"max_ms":41.814,"p50_ms":36.555,"p95_ms":39.355,"p99_ms":39.96,"primitives_max":299029,"s":6.015178,"secteurs":7,"sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"traversee"}

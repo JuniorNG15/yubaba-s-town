@@ -36,3 +36,7 @@ Maison 2 000–6 000 triangles, bâtiment important 4 000–10 000, habi
 La validation humaine doit porter en priorité sur la façade et la courbure de la toiture, la lecture du marché depuis la place, puis le visage et la continuité des articulations de Mara. Les poses montrent un essai de rig. Les volumes et la finition des références constituent la cible de la prochaine passe artistique.
 
 La passe 02B rend les tuiles lisibles par recouvrement et relief, ajoute une retombée aux bandes de toile et privilégie des profils continus pour les membres de Mara. Toute comparaison visuelle utilise le même fond minéral, la même lumière et les mêmes caméras sur les deux versions. [Raffinement et planches](PHASE_02B_RAFFINEMENT_ARTISTIQUE.md)
+
+## Composition de la vallée en phase 04
+
+Les terrasses habitables, les crêtes et le cours d’eau donnent la structure du paysage. La prairie vise #718E49 et la forêt #345D3D, avec des feuillages éclaircis vers #A5B875. Les chemins de terre autour de #B99B72 et les aménagements en bois contrastent avec le ciel et la rivière. Les variations de pigment restent locales. Marquer les lisières et les berges avant de densifier les éléments de détail. [Première vallée et revue visuelle](PHASE_04_MONDE_OUVERT.md)

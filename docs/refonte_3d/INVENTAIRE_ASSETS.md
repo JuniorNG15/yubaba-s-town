@@ -33,4 +33,6 @@ Les huit modèles sont générés localement par les scripts du projet. Aucun mo
 
 ## Captures
 
+Pour la vallée, la Maison V2, le Marché V2, Mara V2, le pont et les accessoires existants sont réutilisés. Les V1 de maison et marché servent de modèles distants. Les maillages de sol, les silhouettes de montagne, le lit d’eau, les conifères, les frondes et les tiges de prairie sont produits dans Godot. Les feuillus et rochers sont regroupés par secteur à partir des GLB V1. [Assemblage et captures de la vallée](PHASE_04_MONDE_OUVERT.md)
+
 Les planches montrent des images du moteur Mobile, dans l’ordre face, profil, trois-quarts, arrière, détail et vue haute. La planche de poses montre `Idle`, `Talk` et `Walk`, dans cet ordre. [Maison](previews/BLD_House_01.png) · [Marché](previews/BLD_Market_01.png) · [Mara](previews/CHR_Mara_01.png) · [Poses animées](previews/CHR_Mara_01-poses.png) · [Atelier à l’échelle](previews/atelier.png)
