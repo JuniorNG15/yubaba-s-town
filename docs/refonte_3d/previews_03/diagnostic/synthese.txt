@@ -1,0 +1,30 @@
+﻿Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 30.0.101.2079 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":260,"chargement_ms":553.084,"fps":31.1754799040295,"mediane_ms":31.865,"mode":"Rejeu","objets":935,"p95_ms":35.025,"pilote":"opengl3","primitives":262792,"rendu":"gl_compatibility","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}
+essai=compat rss_bytes=536051712 exit=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":228,"chargement_ms":392.366,"fps":25.8888063912788,"mediane_ms":38.412,"mode":"Rejeu","objets":903,"p95_ms":40.048,"pilote":"d3d12","primitives":262792,"rendu":"mobile","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}
+essai=mobile-d3d12 rss_bytes=597422080 exit=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.3.212 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":228,"chargement_ms":3384.253,"fps":30.9614897120775,"mediane_ms":31.735,"mode":"Rejeu","objets":903,"p95_ms":37.604,"pilote":"vulkan","primitives":262792,"rendu":"mobile","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}
+essai=mobile-vulkan rss_bytes=1000480768 exit=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":224,"chargement_ms":3143.347,"fps":16.639734601842,"mediane_ms":59.239,"mode":"Rejeu","objets":935,"p95_ms":63.275,"pilote":"d3d12","primitives":262792,"rendu":"forward_plus","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}
+essai=forward-d3d12 rss_bytes=909287424 exit=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.3.212 - Forward+ - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":224,"chargement_ms":4925.43,"fps":14.5523006562775,"mediane_ms":56.778,"mode":"Rejeu","objets":935,"p95_ms":97.882,"pilote":"vulkan","primitives":262792,"rendu":"forward_plus","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}
+essai=forward-vulkan rss_bytes=1210769408 exit=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward Mobile - Using Device #0: Intel - Intel(R) Iris(R) Xe Graphics
+
+ZONE03 {"appels":133,"chargement_ms":260.197,"fps":26.958665625929,"mediane_ms":37.097,"mode":"Rejeu","objets":133,"p95_ms":38.42,"pilote":"d3d12","primitives":255610,"rendu":"mobile","resolution":"(1152, 720)","sir":{"I":0,"R":2,"S":5},"tour":10,"vue":"aerienne"}
+essai=mobile-d3d12-sans-hud rss_bytes=491446272 exit=0

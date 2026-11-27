@@ -1,5 +1,13 @@
 # Reprise du travail — yubaba's-town
 
+## Refonte 3D — phase 03, 27 novembre 2026
+
+- Validation visuelle reçue pour le prototype fonctionnel. Maison V2, marché V2, pont et Mara V2 sont acceptés pour la suite. La phase 04 doit partir d’une composition de vallée, avec deux quartiers, hydrographie cohérente, secteurs, LOD et éclairage équilibré. La reprise du personnage reste en phase 06. [Diagnostic graphique et préparation](docs/refonte_3d/DIAGNOSTIC_GRAPHIQUE_PHASE_03.md)
+- Comparatif à 1152 × 720 terminé. Compatibility/OpenGL est recommandé comme cible sur l’Iris Xe avec 31,18 i/s et 511,2 Mio. Mobile/Vulkan atteint 30,96 i/s et 954,1 Mio. En vue proche, l’essai Compatibility passe de 29,51 i/s à 53,10 i/s sans ombres directionnelles. Le réglage du projet reste Mobile/D3D12. La phase 04 n’a pas commencé.
+- La phase 02B a été approuvée pour un usage provisoire et enregistrée dans `0416f4d`. Le raffinement définitif de Mara est reporté à la phase 06.
+- Scène indépendante `scenes/previews/zone_temoin.tscn`. Elle réutilise les trois V2, un relief de 64 × 64 m, un pont navigable, les six destinations historiques, la caméra à quatre usages et le tableau de bord. Rejeu local avec `-- --rejeu-reference`. [Commandes, résultats et captures](docs/refonte_3d/PHASE_03_ZONE_TEMOIN.md)
+- 89 tests Python et quatre tests Godot passent. Les onze tours de la zone correspondent au village historique et les empreintes des archives sont intactes. Compatibility atteint une médiane de 30,61 i/s en aérienne à 1152 × 720 et 28,28 i/s en vue proche. Essai continu de cinq minutes réussi à 30,68 i/s. Mobile/D3D12 perd de nouveau le périphérique. La phase est partiellement validée côté rendu. Attendre la revue et l’autorisation de commit avant la phase 04.
+
 ## Refonte 3D — phase 02B, 26 novembre 2026
 
 - La V1 est préservée dans le commit technique local `f7639f7`. Les variantes `BLD_House_02`, `BLD_Market_02` et `CHR_Mara_02` ont chacune une source Blender et un GLB distincts. Les planches Godot comparent les versions sous le même éclairage, avec une séquence de marche pour Mara.
