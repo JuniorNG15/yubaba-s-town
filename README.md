@@ -5,6 +5,18 @@ des hypothèses de modélisation ; le programme ne prédit pas une épidémie r�
 
 ## Démarrer la démonstration
 
+Le MVP ouvre le village 3D complet dans Godot 4.7 sous Compatibility/OpenGL. Pour une démonstration hors ligne, ouvrir PowerShell dans la racine du dépôt et lancer le rejeu du journal historique.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\lancer_mvp.ps1
+```
+
+Ajouter `-Godot "C:/chemin/godot.exe"` pour une autre installation. Le mode `-Economique` en 960 × 600 est recommandé pour la soutenance sur Iris Xe. Les décisions et les états du rejeu proviennent du journal enregistré.
+
+[Guide de lancement](docs/mvp/LANCEMENT.md) · [Démonstration de soutenance](docs/mvp/DEMONSTRATION.md) · [Architecture et validation](docs/mvp/VALIDATION_MVP.md)
+
+### Simulation en direct
+
 Toutes les commandes ci-dessous partent de la racine du projet. Sous Windows,
 ouvrir PowerShell dans ce dossier (Explorateur → Ouvrir dans le terminal).
 
@@ -26,7 +38,7 @@ Résultat attendu : `KAFKA_PRET evenements-monde-v1 (1 partition)`, puis
 **Terminal 2 — visualisation**
 
 ```powershell
-godot --path .
+powershell -NoProfile -ExecutionPolicy Bypass -File .\lancer_mvp.ps1 -Mode Direct
 ```
 
 Ou ouvrir `project.godot` dans Godot puis appuyer sur F6/F5 selon la scène ouverte.

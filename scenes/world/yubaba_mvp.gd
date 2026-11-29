@@ -15,6 +15,13 @@ var dernier_tour_interface := -1
 var obstacles_camera: Array[AABB] = []
 
 
+func _ready() -> void:
+	super._ready()
+	if mode_zone!="Direct":
+		tableau.onglets.current_tab = 2
+		tableau.onglets.set_tab_disabled(0,true)
+
+
 func poser(parent: Node3D,scene: PackedScene,nom: String,p: Vector3,echelle: Vector3,angle: float) -> Node3D:
 	var objet := scene.instantiate() as Node3D
 	objet.name = nom

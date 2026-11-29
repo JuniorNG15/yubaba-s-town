@@ -1,0 +1,10 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 30.0.101.2079 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+MVP {"premier_affichage_ms":5509.332,"rendu":"gl_compatibility","resolution":"(1152, 720)"}
+MESURE {"appels_max":445,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":29.3834864805979,"max_ms":151.445,"p50_ms":33.147,"p95_ms":39.415,"p99_ms":48.055,"primitives_max":167185,"s":5.00281,"secteurs":5,"secteurs_max":5,"secteurs_min":5,"sir":{"I":1,"R":1,"S":5},"tour":4,"transition_frame_max_ms":0.0,"vue":"vue_aerienne"}
+MESURE {"appels_max":439,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":23.6941251710855,"max_ms":52.571,"p50_ms":43.456,"p95_ms":49.016,"p99_ms":50.331,"primitives_max":260574,"s":5.022342,"secteurs":5,"secteurs_max":5,"secteurs_min":5,"sir":{"I":0,"R":2,"S":5},"tour":7,"transition_frame_max_ms":0.0,"vue":"vue_immersive"}
+MESURE {"appels_max":438,"chargement_secteur_max_ms":0.0,"entrees":0,"fps":26.2760296919136,"max_ms":44.628,"p50_ms":37.502,"p95_ms":42.857,"p99_ms":44.1,"primitives_max":260392,"s":5.02359,"secteurs":5,"secteurs_max":5,"secteurs_min":5,"sir":{"I":0,"R":2,"S":5},"tour":10,"transition_frame_max_ms":0.0,"vue":"place_centrale"}
+MESURE {"appels_max":332,"chargement_secteur_max_ms":11.498,"entrees":2,"fps":27.0516702815124,"max_ms":95.198,"p50_ms":32.012,"p95_ms":67.316,"p99_ms":89.982,"primitives_max":223971,"s":5.027416,"secteurs":6,"secteurs_max":6,"secteurs_min":4,"sir":{"I":0,"R":2,"S":5},"tour":10,"transition_frame_max_ms":39.218,"vue":"suivi_mara"}
+MESURE {"appels_max":468,"chargement_secteur_max_ms":17.562,"entrees":7,"fps":36.7394973956888,"max_ms":42.223,"p50_ms":26.598,"p95_ms":35.319,"p99_ms":40.081,"primitives_max":233412,"s":5.008234,"secteurs":4,"secteurs_max":6,"secteurs_min":4,"sir":{"I":0,"R":2,"S":5},"tour":10,"transition_frame_max_ms":34.209,"vue":"traversee"}
+RAM_MIO=585.5 SORTIE=0

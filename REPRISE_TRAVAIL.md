@@ -1,5 +1,13 @@
 # Reprise du travail — yubaba's-town
 
+## MVP V1.0 — lot 4, 29 novembre 2026
+
+- Point d’entrée Godot sur `scenes/world/yubaba_mvp.tscn`. Lancer le rejeu par `lancer_mvp.ps1`, avec `-Economique` recommandé sur Iris Xe. Le mode direct est disponible via `-Mode Direct`. [Lancement](docs/mvp/LANCEMENT.md) · [Démonstration](docs/mvp/DEMONSTRATION.md)
+- Neuf tests Godot et 89 tests Python passent. Le rejeu conserve les onze tours, 494 événements, sept habitants, onze points et le bilan S=5/I=0/R=2. Les quatre empreintes sont intactes.
+- La pile directe Kafka/Python/Godot a été validée avec une mesure sanitaire en mode Règles. En mode hybride, le premier appel a déclenché le repli, puis un second essai a obtenu deux décisions Ollama valides pour Ilse. Les écritures d’essai sont isolées sous `.godot/`.
+- Iris Xe, 1152 × 720 Équilibré, 23,7 i/s en immersion et 36,7 en traversée. À 960 × 600 Économie, 27,4 en immersion et 50,3 en traversée. [Validation, mesures et limites](docs/mvp/VALIDATION_MVP.md)
+- Lots 1 à 3 enregistrés dans `6180ce5`, `6936663` et `b8b7fbe`. Le backlog de soutenance conserve le raffinement artistique, les saccades immersives et l’endurance.
+
 ## MVP V1.0 — lot 3, 29 novembre 2026
 
 - Vitesses de lecture 0,5×, 1× et 2×, bouton de rejeu, choix d’un habitant et suivi de la sélection avec F3. La caméra évite les murs principaux et garde la protection contre le relief. Le tableau de bord et ses interventions sont réutilisés. [Interface en rejeu](docs/mvp/previews/vallee_lot3_place.png)
