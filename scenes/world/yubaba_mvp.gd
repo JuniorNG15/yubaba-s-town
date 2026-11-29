@@ -4,7 +4,10 @@ const MAISONS_MVP := {"H02":"A","H03":"C","H04":"B","H05":"C","H06":"A","H07":"B
 const SERVICES := {"École":"B","Dispensaire":"A","Atelier":"C"}
 const ETAL := preload("res://assets/models/buildings/BLD_Market_01.glb")
 const JARDINIERE := preload("res://assets/models/architecture/MOD_Jardiniere_05B1.glb")
+const HabitantsMVP := preload("res://godot/world/habitants_mvp.gd")
 var modeles := {}
+var acteurs := {}
+var fabrique_habitants := HabitantsMVP.new()
 
 
 func poser(parent: Node3D,scene: PackedScene,nom: String,p: Vector3,echelle: Vector3,angle: float) -> Node3D:
@@ -101,3 +104,71 @@ func creer_village() -> void:
 		decor.placer(self,DecorTemoin.CAISSE,terrain,p,.26,.65)
 	for p in [Vector2(-49,-16),Vector2(-24,-1),Vector2(24,-5),Vector2(-28,31)]:
 		decor.placer(self,DecorTemoin.LANTERNE,terrain,p,.27,.77)
+
+
+func creer_habitant(h: PresentationState.Habitant) -> void:
+	super.creer_habitant(h)
+	if h.id==ID_MARA:
+		return
+	var visuel: VisuelHabitant = visuels[h.id]
+	for enfant in visuel.personnage.get_children():
+		if enfant is MeshInstance3D and enfant != visuel.anneau:
+			enfant.hide()
+		elif enfant is Label3D:
+			enfant.position.y = 2.24
+	var modele := fabrique_habitants.modele(h.nom)
+	modele.name = "ActeurAnime"
+	visuel.personnage.add_child(modele)
+	fabrique_habitants.accessoire(modele,h.nom)
+	var animation := modele.find_children("*","AnimationPlayer",true,false)[0] as AnimationPlayer
+	for clip in ["Idle","Walk"]:
+		animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	animation.play("Idle")
+	var badge := Label3D.new()
+	badge.name = "EtatSIR"
+	badge.position.y = 2.47
+	badge.pixel_size = .009
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	visuel.personnage.add_child(badge)
+	acteurs[h.id] = {"modele":modele,"animation":animation,"dialogue":0.0}
+	actualiser_badge(h)
+
+
+func actualiser_visuel(id: String,type_evt: String) -> void:
+	super.actualiser_visuel(id,type_evt)
+	if acteurs.has(id) and type_evt in ["contamination","guerison"]:
+		actualiser_badge(habitants[id])
+
+
+func appliquer_evenements(t: int,evenements: Array) -> void:
+	super.appliquer_evenements(t,evenements)
+	for id in acteurs:
+		var nom: String = habitants[id].nom
+		if conv_tour.any(func(c: Dictionary) -> bool: return c.get("a")==nom or c.get("b")==nom):
+			acteurs[id].dialogue = 1.1
+
+
+func redemarrer() -> void:
+	acteurs.clear()
+	super.redemarrer()
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	for id in acteurs:
+		var acteur: Dictionary = acteurs[id]
+		var animation: AnimationPlayer = acteur.animation
+		if en_pause:
+			animation.speed_scale = 0
+			continue
+		var visuel: VisuelHabitant = visuels[id]
+		var direction := visuel.cible-visuel.pos
+		direction.y = 0
+		var marche := direction.length_squared()>.006 or routes.has(id)
+		if direction.length_squared()>.006:
+			acteur.modele.rotation.y = lerp_angle(acteur.modele.rotation.y,atan2(direction.x,direction.z),minf(delta*8,1))
+		acteur.dialogue = maxf(0,acteur.dialogue-delta)
+		var clip := "Walk" if marche else ("Talk" if acteur.dialogue>0 else "Idle")
+		if animation.current_animation!=clip:
+			animation.play(clip,.13)
+		animation.speed_scale = 1.13 if marche else 1.0

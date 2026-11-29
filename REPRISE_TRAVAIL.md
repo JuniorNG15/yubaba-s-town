@@ -1,5 +1,11 @@
 # Reprise du travail — yubaba's-town
 
+## MVP V1.0 — lot 2, 29 novembre 2026
+
+- Les sept habitants utilisent le squelette de Mara. Les six variantes ont leur palette, leur couvre-chef et leurs proportions. Les routes visuelles, les badges SIR et `Idle`, `Walk` et `Talk` suivent les états et événements réellement reçus.
+- Le test MVP vérifie les trois clips pour les six variantes, le nettoyage au changement de run et la projection historique sur onze tours. [Habitants dans la scène](docs/mvp/previews/vallee_lot2_habitants.png)
+- Lot 1 enregistré dans `6180ce5`. Prochain lot en mode accéléré, caméra, lisibilité et commandes de lecture.
+
 ## MVP V1.0 — lot 1, 29 novembre 2026
 
 - 05B.1-R validé et enregistré dans `0e5f601`. Le village MVP se lance par `scenes/world/yubaba_mvp.tscn -- --rejeu-reference`.

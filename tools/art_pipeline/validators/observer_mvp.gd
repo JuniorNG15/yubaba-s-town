@@ -29,4 +29,20 @@ func executer() -> void:
 			zone.controle_camera.cadre(vue[1],vue[2],vue[3],vue[4])
 			await create_timer(.64).timeout
 			await png(args[0]+"_"+vue[0])
+		if args[0]=="lot2":
+			zone.set_process(false)
+			zone.appliquer_tour(0)
+			var ids: Array = zone.visuels.keys()
+			ids.sort()
+			for i in range(ids.size()):
+				var p := Vector2(-18.9+i*1.47,24.0)
+				var acteur: Node3D = zone.visuels[ids[i]].personnage
+				acteur.position = Vector3(p.x,zone.terrain.hauteur(p.x,p.y),p.y)
+				for enfant in acteur.get_children():
+					if enfant.name in ["MaraV2","ActeurAnime"]:
+						enfant.rotation.y = 0
+					elif enfant is Label3D:
+						enfant.visible = enfant.name!="EtatSIR"
+			zone.controle_camera.cadre(Vector3(-14.49,5.15,24.0),.02,.14,11.3)
+			await png("lot2_habitants")
 	quit(0 if sauvegarde_ok else 1)
