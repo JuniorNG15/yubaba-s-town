@@ -1,0 +1,103 @@
+extends "res://scenes/world/yubaba_architecture_r.gd"
+
+const MAISONS_MVP := {"H02":"A","H03":"C","H04":"B","H05":"C","H06":"A","H07":"B","H08":"A"}
+const SERVICES := {"École":"B","Dispensaire":"A","Atelier":"C"}
+const ETAL := preload("res://assets/models/buildings/BLD_Market_01.glb")
+const JARDINIERE := preload("res://assets/models/architecture/MOD_Jardiniere_05B1.glb")
+var modeles := {}
+
+
+func poser(parent: Node3D,scene: PackedScene,nom: String,p: Vector3,echelle: Vector3,angle: float) -> Node3D:
+	var objet := scene.instantiate() as Node3D
+	objet.name = nom
+	objet.position = p
+	objet.scale = echelle
+	objet.rotation.y = angle
+	parent.add_child(objet)
+	for vue in objet.find_children("*","MeshInstance3D",true,false):
+		vue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return objet
+
+
+func maison(parent: Node3D,code: String,lettre: String,p: Vector3,echelle: Vector3,angle: float) -> Node3D:
+	if not modeles.has(lettre):
+		modeles[lettre] = charger(lettre)
+	var objet := poser(parent,modeles[lettre],"Prototype_"+code,p,echelle,angle)
+	harmoniser_materiau(objet)
+	return objet
+
+
+func placer_prototype(parent: Node3D,code: String,p: Vector2,y: float) -> bool:
+	var parcelle: Array = Urbanisme.PARCELLES[code]
+	var acces: Vector2 = parcelle[3]-p
+	var angle := atan2(acces.x,acces.y)
+	if MAISONS_MVP.has(code):
+		var s := .68 if MAISONS_MVP[code]=="B" else .77
+		maison(parent,code,MAISONS_MVP[code],Vector3(p.x,y,p.y),Vector3(s,1,s),angle)
+		if code in ["H02","H06","H08"]:
+			poser(parent,JARDINIERE,"Fleurs_"+code,Vector3(p.x-.85,y+.12,p.y+.9),Vector3.ONE*.8,angle)
+		return true
+	if code.begins_with("M"):
+		poser(parent,ETAL,"Étal_"+code,Vector3(p.x,y,p.y),Vector3(.49,.73,.52),angle)
+		return true
+	return code in ["ECO","DSP","ATL"]
+
+
+func creer_batiment(nom: String) -> void:
+	if not SERVICES.has(nom) and nom!="Puits":
+		super.creer_batiment(nom)
+		return
+	var racine := Node3D.new()
+	racine.name = nom
+	racine.position = batiments[nom]["pos"]
+	add_child(racine)
+	var bois := materiau(Color("#674933"))
+	if nom=="Puits":
+		creer_puits(racine)
+	else:
+		maison(racine,nom,SERVICES[nom],Vector3.ZERO,Vector3(.79,1.02,.73),0)
+		var accent := materiau({"École":Color("#57859b"),"Dispensaire":Color("#698450"),"Atelier":Color("#ad6e38")}[nom])
+		ajouter_boite(racine,"Enseigne",Vector3(1.85,.39,.12),Vector3(0,2.66,1.45),accent)
+		if nom=="Dispensaire":
+			var clair := materiau(Color("#ece6cd"))
+			ajouter_boite(racine,"Croix horizontale",Vector3(.58,.15,.08),Vector3(1.10,2.01,1.16),clair)
+			ajouter_boite(racine,"Croix verticale",Vector3(.15,.58,.08),Vector3(1.10,2.01,1.18),clair)
+		elif nom=="Atelier":
+			ajouter_boite(racine,"Billot",Vector3(.45,.6,.4),Vector3(1.35,.30,1.7),bois)
+			ajouter_boite(racine,"Enclume",Vector3(.67,.18,.29),Vector3(1.35,.69,1.7),materiau(Color("#4d5354")))
+		else:
+			var cloche := MeshInstance3D.new()
+			var metal := CylinderMesh.new()
+			metal.top_radius = .12
+			metal.bottom_radius = .23
+			metal.height = .34
+			metal.radial_segments = 12
+			cloche.mesh = metal
+			cloche.material_override = materiau(Color("#be9447"))
+			cloche.position = Vector3(0,3.22,1.29)
+			racine.add_child(cloche)
+	var etiquette := Label3D.new()
+	etiquette.text = nom
+	etiquette.font_size = 48
+	etiquette.pixel_size = .0065
+	etiquette.position = Vector3(0,2.95 if nom=="Puits" else 2.66,1.57)
+	etiquette.billboard = BaseMaterial3D.BILLBOARD_ENABLED if nom=="Puits" else BaseMaterial3D.BILLBOARD_DISABLED
+	racine.add_child(etiquette)
+	for donnees in [["Entrance",Vector3(0,0,1.87)],["Arrival",Vector3(0,0,2.85)],["Waiting",Vector3(.8,0,3.1)]]:
+		var repere := Marker3D.new()
+		repere.name = donnees[0]
+		repere.position = donnees[1]
+		racine.add_child(repere)
+	destinations[nom] = racine.get_node("Arrival")
+	ajouter_fermeture(racine,Vector3(0,4.9,0))
+
+
+func creer_village() -> void:
+	super.creer_village()
+	var decor := DecorTemoin.new()
+	for p in [Vector2(-49,-24),Vector2(-21,19),Vector2(34,-11),Vector2(34,-9)]:
+		decor.placer(self,DecorTemoin.CLOTURE,terrain,p,.09,.66)
+	for p in [Vector2(-12,-6),Vector2(-7,7),Vector2(30,-11),Vector2(-33,29)]:
+		decor.placer(self,DecorTemoin.CAISSE,terrain,p,.26,.65)
+	for p in [Vector2(-49,-16),Vector2(-24,-1),Vector2(24,-5),Vector2(-28,31)]:
+		decor.placer(self,DecorTemoin.LANTERNE,terrain,p,.27,.77)

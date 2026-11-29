@@ -1,5 +1,11 @@
 # Reprise du travail — yubaba's-town
 
+## MVP V1.0 — lot 1, 29 novembre 2026
+
+- 05B.1-R validé et enregistré dans `0e5f601`. Le village MVP se lance par `scenes/world/yubaba_mvp.tscn -- --rejeu-reference`.
+- Huit habitations, quatre étals, école, dispensaire, atelier, puits et mobilier assemblés. Les six clés métier et le lieu Maison historique sont préservés. Le contrôle des parcelles et des onze tours passe. [Survol](docs/mvp/previews/vallee_lot1_survol.png) · [Place](docs/mvp/previews/vallee_lot1_place.png)
+- Prochain lot en mode accéléré, personnages et animation des événements existants.
+
 ## Refonte 3D — phase 05B.1-R, 29 novembre 2026
 
 - Jalons locaux reproductibles `8adfa28` pour 05A.1 et `5e9c148` pour 05B.1. Le raffinement apporte une variante éditable des trois maisons, l’atlas peint partagé de 512 × 512, un raccord local du talus et deux scènes d’essai dédiées. Les GLB d’origine et les modules sont conservés.
