@@ -8,6 +8,11 @@ const HabitantsMVP := preload("res://godot/world/habitants_mvp.gd")
 var modeles := {}
 var acteurs := {}
 var fabrique_habitants := HabitantsMVP.new()
+var choix_habitant: OptionButton
+var habitant_ids: Array = []
+var derniere_interface := -1000
+var dernier_tour_interface := -1
+var obstacles_camera: Array[AABB] = []
 
 
 func poser(parent: Node3D,scene: PackedScene,nom: String,p: Vector3,echelle: Vector3,angle: float) -> Node3D:
@@ -104,6 +109,15 @@ func creer_village() -> void:
 		decor.placer(self,DecorTemoin.CAISSE,terrain,p,.26,.65)
 	for p in [Vector2(-49,-16),Vector2(-24,-1),Vector2(24,-5),Vector2(-28,31)]:
 		decor.placer(self,DecorTemoin.LANTERNE,terrain,p,.27,.77)
+	for p in [Vector2(-46,-27),Vector2(-23,18),Vector2(33,-10)]:
+		decor.placer(self,JARDINIERE,terrain,p,-.13,1.13)
+	for code in Urbanisme.PARCELLES:
+		if code.begins_with("M") or code=="PUI":
+			continue
+		var parcelle: Array = Urbanisme.PARCELLES[code]
+		var p: Vector2 = parcelle[0]
+		var d: Vector2 = parcelle[1]*.88
+		obstacles_camera.append(AABB(Vector3(p.x-d.x,parcelle[2],p.y-d.y),Vector3(d.x*2,4.0,d.y*2)))
 
 
 func creer_habitant(h: PresentationState.Habitant) -> void:
@@ -155,6 +169,7 @@ func redemarrer() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	eviter_facades()
 	for id in acteurs:
 		var acteur: Dictionary = acteurs[id]
 		var animation: AnimationPlayer = acteur.animation
@@ -172,3 +187,74 @@ func _process(delta: float) -> void:
 		if animation.current_animation!=clip:
 			animation.play(clip,.13)
 		animation.speed_scale = 1.13 if marche else 1.0
+
+
+func creer_interface() -> void:
+	super.creer_interface()
+	var barre := HBoxContainer.new()
+	barre.position = Vector2(24,133)
+	interface.add_child(barre)
+	bouton_pause.reparent(barre,false)
+	var rejeu := Button.new()
+	rejeu.text = "Rejeu"
+	rejeu.pressed.connect(redemarrer)
+	barre.add_child(rejeu)
+	var vitesse := OptionButton.new()
+	vitesse.tooltip_text = "Vitesse de lecture des événements"
+	for texte in ["0,5×","1×","2×"]:
+		vitesse.add_item(texte)
+	vitesse.select(1)
+	vitesse.item_selected.connect(func(i: int) -> void: lecture.vitesse_lecture = [.5,1.0,2.0][i])
+	barre.add_child(vitesse)
+	choix_habitant = OptionButton.new()
+	choix_habitant.tooltip_text = "Choisir un habitant et ouvrir sa fiche"
+	choix_habitant.item_selected.connect(func(i: int) -> void:
+		selection = "" if i==0 else habitant_ids[i-1]
+		actualiser_details()
+	)
+	barre.add_child(choix_habitant)
+	label_commandes.text = "F3 : suivre la sélection · H : masquer l’interface"
+
+
+func actualiser_interface() -> void:
+	var maintenant := Time.get_ticks_msec()
+	if tour==dernier_tour_interface and maintenant-derniere_interface<160 and not validation:
+		return
+	dernier_tour_interface = tour
+	derniere_interface = maintenant
+	super.actualiser_interface()
+	if mode_zone!="Direct":
+		label_reseau.text = "Rejeu local · journal enregistré" if mode_zone=="Rejeu" else "Autonome · instantané local"
+	if is_instance_valid(choix_habitant) and habitant_ids != habitants.keys():
+		habitant_ids = habitants.keys()
+		choix_habitant.clear()
+		choix_habitant.add_item("Habitants")
+		for id in habitant_ids:
+			choix_habitant.add_item(habitants[id].nom)
+	var i := habitant_ids.find(selection)
+	if is_instance_valid(choix_habitant):
+		choix_habitant.select(i+1)
+
+
+func cible_suivie() -> Node3D:
+	var visuel: VisuelHabitant = visuels.get(selection)
+	return visuel.personnage if visuel != null else super.cible_suivie()
+
+
+func eviter_facades() -> void:
+	if controle_camera.mode==0 or not is_instance_valid(camera):
+		return
+	var origine: Vector3 = controle_camera.cible
+	var destination := camera.position
+	var direction := origine.direction_to(destination)
+	var distance := origine.distance_to(destination)
+	for volume_batiment in obstacles_camera:
+		if volume_batiment.has_point(origine):
+			continue
+		var coupe: Variant = volume_batiment.intersects_segment(origine,destination)
+		if coupe != null:
+			distance = minf(distance,maxf(.7,origine.distance_to(coupe)-.35))
+	if distance+0.05 < origine.distance_to(destination):
+		camera.position = origine+direction*distance
+		camera.position.y = maxf(camera.position.y,terrain.hauteur_marche(camera.position.x,camera.position.z)+1.1)
+		camera.look_at(origine)

@@ -35,3 +35,10 @@ func verifier_plan(plan: RefCounted) -> void:
 			valide += 1
 	# Le test de rejeu efface le run avant cette vérification. L’instanciation est contrôlée séparément.
 	verifier(valide==0,"nettoyage des acteurs au changement de run")
+	var horloge := preload("res://godot/core/turn_controller.gd").new()
+	horloge.evenements_par_tour = {0:[{}],1:[{}]}
+	horloge.prendre(0)
+	horloge.vitesse_lecture = 2.0
+	verifier(horloge.prochain_tour(.76,false)==1,"vitesse de projection")
+	horloge.en_pause = true
+	verifier(horloge.prochain_tour(2.0,false)==-1,"pause à vitesse accélérée")

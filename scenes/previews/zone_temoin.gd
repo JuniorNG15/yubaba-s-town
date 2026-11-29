@@ -293,6 +293,11 @@ func masquer_interface(masquer: bool) -> void:
 		tableau.visible = not masquer
 
 
+func cible_suivie() -> Node3D:
+	var visuel: VisuelHabitant = visuels.get(ID_MARA)
+	return visuel.personnage if visuel != null else null
+
+
 func _process(delta: float) -> void:
 	if not en_pause or validation:
 		for id in routes.keys():
@@ -310,7 +315,7 @@ func _process(delta: float) -> void:
 	var mara: VisuelHabitant = visuels.get(ID_MARA)
 	if not get_viewport().gui_get_focus_owner() is LineEdit:
 		controle_camera.deplacer(delta)
-	controle_camera.actualiser(delta, mara.personnage if mara != null else null)
+	controle_camera.actualiser(delta,cible_suivie())
 	texte_stats += delta
 	if texte_stats > .3:
 		texte_stats = 0

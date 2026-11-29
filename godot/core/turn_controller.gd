@@ -14,6 +14,7 @@ var tour_max := 0
 var tour := 0
 var minuteur := 0.0
 var en_pause := false
+var vitesse_lecture := 1.0
 
 
 func enregistrer(e: Dictionary) -> bool:
@@ -74,7 +75,7 @@ func prochain_tour(delta: float, mode_validation: bool) -> int:
 		return 0 if disponible(0) else -1
 	if en_pause and not mode_validation:
 		return -1
-	minuteur += delta
+	minuteur += delta*vitesse_lecture
 	if (mode_validation or minuteur >= SECONDES_PAR_TOUR) and disponible(tour + 1):
 		minuteur = 0.0
 		return tour + 1

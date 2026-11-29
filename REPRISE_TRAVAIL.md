@@ -1,5 +1,10 @@
 # Reprise du travail — yubaba's-town
 
+## MVP V1.0 — lot 3, 29 novembre 2026
+
+- Vitesses de lecture 0,5×, 1× et 2×, bouton de rejeu, choix d’un habitant et suivi de la sélection avec F3. La caméra évite les murs principaux et garde la protection contre le relief. Le tableau de bord et ses interventions sont réutilisés. [Interface en rejeu](docs/mvp/previews/vallee_lot3_place.png)
+- Le test MVP confirme les commandes de lecture et la non-régression sur onze tours. Lot 2 enregistré dans `6936663`. Prochain lot, validation finale et livraison.
+
 ## MVP V1.0 — lot 2, 29 novembre 2026
 
 - Les sept habitants utilisent le squelette de Mara. Les six variantes ont leur palette, leur couvre-chef et leurs proportions. Les routes visuelles, les badges SIR et `Idle`, `Walk` et `Talk` suivent les états et événements réellement reçus.

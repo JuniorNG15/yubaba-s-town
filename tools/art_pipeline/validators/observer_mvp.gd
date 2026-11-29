@@ -21,6 +21,12 @@ func executer() -> void:
 			await mesurer(i,5.0)
 	else:
 		zone.masquer_interface(args[0]!="lot3")
+		if args[0]=="lot3":
+			for tour in range(4):
+				zone.appliquer_tour(tour)
+			zone.selection = "corvale-003"
+			zone.actualiser_details()
+			zone.basculer_pause()
 		for vue in [
 			["survol",Vector3(-22,9,-3),.23,.84,86.0],
 			["place",Vector3(-13,4.5,4),-.48,.23,16.0],
