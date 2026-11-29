@@ -18,7 +18,9 @@ func obstacles_decoratifs() -> Array[Rect2]:
 		var parcelle: Array = Urbanisme.PARCELLES[code]
 		var p: Vector2 = parcelle[0]
 		var demi: Vector2 = parcelle[1]
-		emprises.append(Rect2(p-demi,demi*2))
+		var angle: float = Urbanisme.ORIENTATIONS.get(code,0.0)
+		var marge := Vector2(demi.y,demi.x)*absf(sin(angle))
+		emprises.append(Rect2(p-demi-marge,(demi+marge)*2))
 	return emprises
 
 
@@ -38,6 +40,8 @@ func creer_village() -> void:
 		var p: Vector2 = parcelle[0]
 		var taille: Vector2 = parcelle[1]*2
 		var y: float = parcelle[2]
+		if placer_prototype(racine,code,p,y):
+			continue
 		if code.begins_with("M"):
 			volume(racine,code,Vector3(taille.x,.9,taille.y),Vector3(p.x,y+.40,p.y),bois)
 			volume(racine,"Couverture",Vector3(taille.x+.25,.18,taille.y+.35),Vector3(p.x,y+1.95,p.y),toile)
@@ -45,8 +49,13 @@ func creer_village() -> void:
 				volume(racine,"Support",Vector3(.10,1.6,.10),Vector3(p.x+x*taille.x*.44,y+1.05,p.y),bois)
 			continue
 		var h := 2.65 if code.begins_with("H") else 3.1
-		volume(racine,code,Vector3(taille.x,h,taille.y),Vector3(p.x,y+h*.5-.16,p.y),enduit if p.y<0 else bois)
-		volume(racine,"Socle",Vector3(taille.x+.12,.34,taille.y+.12),Vector3(p.x,y-.08,p.y),pierre)
+		var angle: float = Urbanisme.ORIENTATIONS.get(code,0.0)
+		volume(racine,code,Vector3(taille.x,h,taille.y),Vector3(p.x,y+h*.5-.12,p.y),enduit if p.y<0 else bois).rotation.y = -angle
+		var profondeur := .36
+		for signe in [Vector2.ONE,Vector2(-1,1),Vector2(1,-1),-Vector2.ONE]:
+			var coin: Vector2 = p+(Vector2(parcelle[1])*signe).rotated(angle)
+			profondeur = maxf(profondeur,y-sol_maillage(coin)+.20)
+		volume(racine,"Socle",Vector3(taille.x+.12,profondeur,taille.y+.12),Vector3(p.x,y-profondeur*.5+.10,p.y),pierre).rotation.y = -angle
 	for jardin in Urbanisme.JARDINS:
 		for i in range(3):
 			var p: Vector2 = jardin.position+Vector2(1.0+i*(jardin.size.x-1.5)/3,jardin.size.y*.5)
@@ -69,6 +78,10 @@ func creer_village() -> void:
 			vue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		racine.add_child(rocher)
 	regrouper_volumes(racine)
+
+
+func placer_prototype(_parent: Node3D,_code: String,_p: Vector2,_y: float) -> bool:
+	return false
 
 
 func volume(parent: Node3D, nom: String, taille: Vector3, centre: Vector3, mat: Material) -> MeshInstance3D:
@@ -113,10 +126,32 @@ func soutenement(parent: Node3D, a: Vector2, b: Vector2, sommet: float, mat: Mat
 	var n := ceili(a.distance_to(b)/1.2)
 	for i in range(n):
 		var p := a.lerp(b,(i+.5)/n)
-		var bas: float = minf(sommet-.24,terrain.hauteur(p.x,p.y)-.26)
+		var bout := (b-a)/(n*2.0)
+		var bas := minf(sommet-.24,minf(sol_maillage(p-bout),sol_maillage(p+bout))-.20)
 		var h := sommet-bas
 		var module := volume(parent,"Soutènement",Vector3(a.distance_to(b)/n+.03,h,.46),Vector3(p.x,bas+h*.5,p.y),mat)
 		module.rotation.y = -(b-a).angle()
+
+
+func sol_maillage(p: Vector2) -> float:
+	var coin := (p/2.0).floor()*2.0
+	var f := (p-coin)*.5
+	var a: float = terrain.hauteur(coin.x,coin.y)
+	var b: float = terrain.hauteur(coin.x+2,coin.y)
+	var c: float = terrain.hauteur(coin.x,coin.y+2)
+	var centre := coin+Vector2.ONE
+	if terrain.raffiner_cellule(centre):
+		var d: float = terrain.hauteur(coin.x+2,coin.y+2)
+		var h: float = terrain.hauteur(centre.x,centre.y)
+		var u := f.x-.5
+		var v := f.y-.5
+		if absf(u)>absf(v):
+			return h+absf(u)*((b+d if u>0 else a+c)-2*h)+v*(d-b if u>0 else c-a)
+		return h+absf(v)*((c+d if v>0 else a+b)-2*h)+u*(d-c if v>0 else b-a)
+	if f.x+f.y <= 1:
+		return a+(b-a)*f.x+(c-a)*f.y
+	var d: float = terrain.hauteur(coin.x+2,coin.y+2)
+	return d+(c-d)*(1-f.x)+(b-d)*(1-f.y)
 
 
 func altitude_horizon(p: Vector3,rang: int) -> float:

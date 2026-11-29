@@ -17,7 +17,7 @@ func verifier_plan(plan: RefCounted) -> void:
 		var entree: Vector2 = parcelle[3]
 		var hauteur: float = parcelle[2]
 		for signe in [Vector2.ONE,Vector2(-1,1),Vector2(1,-1),-Vector2.ONE]:
-			var p: Vector2 = centre+demi*signe
+			var p: Vector2 = centre+(demi*signe).rotated(PLAN_URBAIN.ORIENTATIONS.get(code,0.0))
 			verifier(absf(plan.hauteur(p.x,p.y)-hauteur)<.25,"fondation "+code)
 			verifier(not plan.immerge(p.x,p.y),"parcelle sèche "+code)
 		verifier(absf(plan.hauteur(entree.x,entree.y)-hauteur)<.55,"seuil "+code)

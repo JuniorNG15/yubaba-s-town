@@ -109,9 +109,25 @@ func carre(origine: Vector2i, taille_carre := SECTEUR, pas := 2) -> ArrayMesh:
 			s.set_uv((p+Vector2.ONE*128.0)/256.0)
 			s.set_normal(Vector3(hauteur(p.x-1,p.y)-hauteur(p.x+1,p.y),2.0,hauteur(p.x,p.y-1)-hauteur(p.x,p.y+1)).normalized())
 			s.add_vertex(Vector3(p.x,h,p.y))
+	var milieu := cote*cote
 	for j in range(cote-1):
 		for i in range(cote-1):
 			var k := j*cote+i
+			var centre := Vector2(origine)+Vector2(i+.5,j+.5)*pas
+			if raffiner_cellule(centre):
+				var h := hauteur(centre.x,centre.y)
+				s.set_color(teinte(centre,h).srgb_to_linear())
+				s.set_uv((centre+Vector2.ONE*128.0)/256.0)
+				s.set_normal(Vector3(hauteur(centre.x-1,centre.y)-hauteur(centre.x+1,centre.y),2.0,hauteur(centre.x,centre.y-1)-hauteur(centre.x,centre.y+1)).normalized())
+				s.add_vertex(Vector3(centre.x,h,centre.y))
+				for index in [k,k+1,milieu,k+1,k+cote+1,milieu,k+cote+1,k+cote,milieu,k+cote,k,milieu]:
+					s.add_index(index)
+				milieu += 1
+				continue
 			for index in [k,k+1,k+cote,k+1,k+cote+1,k+cote]:
 				s.add_index(index)
 	return s.commit()
+
+
+func raffiner_cellule(_centre: Vector2) -> bool:
+	return false

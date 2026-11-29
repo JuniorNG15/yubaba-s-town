@@ -3,9 +3,9 @@ extends "res://godot/world/plan_vallee.gd"
 # Coordonnées X/Z, demi-emprise, altitude de plateforme, entrée X/Z.
 const PARCELLES := {
 	"H01": [Vector2(-34,-13),Vector2(3.1,2.7),8.25,Vector2(-34,-10)],
-	"H02": [Vector2(-42,-9),Vector2(2.5,2.3),8.45,Vector2(-42,-12)],
-	"H03": [Vector2(-46,-20),Vector2(2.6,2.8),8.9,Vector2(-46,-17)],
-	"H04": [Vector2(-39,-23),Vector2(2.8,2.3),9.0,Vector2(-39,-20)],
+	"H02": [Vector2(-42.5,-8.7),Vector2(2.45,2.15),8.45,Vector2(-42,-12)],
+	"H03": [Vector2(-45.65,-20.4),Vector2(2.5,2.5),8.9,Vector2(-46,-17)],
+	"H04": [Vector2(-38.4,-23.6),Vector2(2.7,2.35),9.0,Vector2(-39,-20)],
 	"H05": [Vector2(-28,-11),Vector2(2.2,2.2),7.1,Vector2(-28,-8)],
 	"H06": [Vector2(-24,4),Vector2(2.3,2.6),4.15,Vector2(-21,4)],
 	"H07": [Vector2(-23,13),Vector2(2.6,2.2),3.9,Vector2(-20,13)],
@@ -19,6 +19,7 @@ const PARCELLES := {
 	"M04": [Vector2(-8,9),Vector2(1.15,1.0),3.85,Vector2(-9.5,9)],
 	"PUI": [Vector2(-17,9),Vector2(1.25,1.25),3.85,Vector2(-17,7.4)],
 }
+const ORIENTATIONS := {"H02":.084,"H03":-.06,"H04":.13,"H05":-.07,"H06":.1,"H07":-.095,"H08":.11}
 
 const JARDINS := [Rect2(-46,-29,6,4),Rect2(-26,16,6,3),Rect2(30,-12,5,5)]
 const PLACE := Vector2(-14,4)
@@ -79,20 +80,28 @@ func hauteur(x: float,z: float) -> float:
 	if route.x < 4.9:
 		h = lerpf(h,route.y,1.0-smoothstep(1.3,4.9,route.x))
 	# Échancrure devant la Maison, entre le chemin et le soutènement aval.
-	var parvis := plateau(p,Vector2(-35,-4.5),Vector2(6.0,5.2))
+	var parvis := plateau(p,Vector2(-35,-4.5),Vector2(7.5,7.2))
 	h = lerpf(h,minf(h,7.45),parvis)
 	h = lerpf(h,3.85,plateau(p,PLACE,Vector2(7,6.7)))
 	if p.x < -58 or p.x > 34 or p.y < -29 or p.y > 36:
 		return h
-	var distance_emprise := 2.25
-	var altitude_emprise := h
-	for parcelle in PARCELLES.values():
-		var q: Vector2 = (p-parcelle[0]).abs()-Vector2(parcelle[1])
-		var distance := maxf(q.x,q.y)
-		if distance < distance_emprise:
-			distance_emprise = distance
-			altitude_emprise = parcelle[2]
-	return lerpf(h,altitude_emprise,1.0-smoothstep(.35,2.25,distance_emprise))
+	var poids_total := 0.0
+	var altitudes := 0.0
+	var poids_max := 0.0
+	for code in PARCELLES:
+		var parcelle: Array = PARCELLES[code]
+		var q: Vector2 = (p-Vector2(parcelle[0])).rotated(-float(ORIENTATIONS.get(code,0.0))).abs()-Vector2(parcelle[1])
+		var distance := Vector2(maxf(q.x,0),maxf(q.y,0)).length()+minf(maxf(q.x,q.y),0)
+		if distance <= .18:
+			return parcelle[2]
+		var poids := 1.0-smoothstep(.18,3.25,distance)
+		var priorite := pow(poids,12)
+		poids_total += priorite
+		altitudes += float(parcelle[2])*priorite
+		poids_max = maxf(poids_max,poids)
+	if poids_total > 1e-20:
+		h = lerpf(h,altitudes/poids_total,poids_max)
+	return h
 
 
 func biome(p: Vector2) -> float:
@@ -108,3 +117,7 @@ func exclut_vegetation(p: Vector2) -> bool:
 		if Rect2(Vector2(parcelle[0])-Vector2(parcelle[1]),Vector2(parcelle[1])*2).grow(1.5).has_point(p):
 			return true
 	return false
+
+
+func raffiner_cellule(centre: Vector2) -> bool:
+	return Rect2(-57,-28,37,34).has_point(centre)
