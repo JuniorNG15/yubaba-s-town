@@ -5,6 +5,7 @@ const ARCHITECTURE := preload("res://scenes/world/yubaba_architecture.gd")
 var camera := Camera3D.new()
 var environnement := WorldEnvironment.new()
 var azimut := .06
+@export var raffine := false
 
 
 func _ready() -> void:
@@ -18,7 +19,7 @@ func _ready() -> void:
 	sol.material_override = pigment
 	add_child(sol)
 	for i in range(3):
-		var maison := ARCHITECTURE.importer(["A","B","C"][i])
+		var maison := importer(["A","B","C"][i])
 		maison.position.x = (i-1)*6.7
 		add_child(maison)
 	var lumiere := DirectionalLight3D.new()
@@ -40,6 +41,15 @@ func _ready() -> void:
 	camera.current = true
 	camera.fov = 42
 	cadrer(Vector3(0,1.8,0),Vector3(0,6.0,23.1))
+
+
+func importer(lettre: String) -> Node3D:
+	if not raffine:
+		return ARCHITECTURE.importer(lettre)
+	var architecture_r = load("res://scenes/world/yubaba_architecture_r.gd")
+	var modele: Node3D = architecture_r.charger(lettre).instantiate()
+	architecture_r.harmoniser_materiau(modele)
+	return modele
 
 
 func cadrer(cible: Vector3,position_camera: Vector3) -> void:

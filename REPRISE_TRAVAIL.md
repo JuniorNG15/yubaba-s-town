@@ -1,12 +1,18 @@
 # Reprise du travail — yubaba's-town
 
+## Refonte 3D — phase 05B.1-R, 29 novembre 2026
+
+- Jalons locaux reproductibles `8adfa28` pour 05A.1 et `5e9c148` pour 05B.1. Le raffinement apporte une variante éditable des trois maisons, l’atlas peint partagé de 512 × 512, un raccord local du talus et deux scènes d’essai dédiées. Les GLB d’origine et les modules sont conservés.
+- À 1152 × 720, sur deux répétitions, consolidation de 38 à 3 surfaces. Avec les maisons, premier affichage de 7,14–7,32 s à 3,02–3,03 s. La place atteint 32,0 i/s, l’immersion 24,9 et la traversée 36,1 avec un P95 de 33,4 ms. L’immersion reste sous la cible.
+- Les 89 tests Python et huit tests Godot passent. Les onze tours, le bilan S=5/I=0/R=2 et les quatre empreintes sont préservés. Les captures Godot, variantes avec et sans modèles, sources et commandes sont référencées dans le rapport. Le commit de 05B.1-R et la suite attendent la validation. [Raffinement et profilage](docs/refonte_3d/PHASE_05B1R_RAFFINEMENT_OPTIMISATION.md)
+
 ## Refonte 3D — phases 05A.1 et 05B.1, 29 novembre 2026
 
 - La phase 05A approuvée est enregistrée dans `405e66a`. Les phases 05A.1 et 05B.1 sont soumises à revue.
 - Les raccords des terrasses ont été élargis, les emprises résidentielles légèrement tournées et les soutènements recalés sur la surface triangulée. Les huit parcelles résidentielles, les quatre emplacements commerciaux et les six destinations sont conservés. [Corrections et captures](docs/refonte_3d/PHASE_05A1_CORRECTIONS.md)
 - Douze modules et trois maisons disposent d’une source Blender éditable et d’un GLB. L’atelier et la scène d’intégration sont accessibles sous `scenes/previews/atelier_architecture.tscn` et `scenes/world/yubaba_architecture.tscn`. [Architecture, preuves et mesures](docs/refonte_3d/PHASE_05B1_ARCHITECTURE.md)
 - Sur Iris Xe à 1152 × 720, l’intégration atteint 30,1 i/s sur la place, 26,1 en immersion et 35,9 en traversée. La traversée a un P95 de 41,3 ms, avec 554 Mio de pic résident pour l’essai court. Les journaux de topographie et d’intégration montrent une variabilité entre les lancements.
-- Les 89 tests Python et sept tests Godot passent. Les onze tours projetés, les quatre empreintes et le bilan S=5/I=0/R=2 sont préservés. Attendre la validation artistique avant tout commit de 05A.1 ou 05B.1 et avant de commencer une nouvelle phase.
+- Les 89 tests Python et sept tests Godot passent. Les onze tours projetés, les quatre empreintes et le bilan S=5/I=0/R=2 sont préservés. Après revue, les deux jalons intermédiaires ont été enregistrés séparément.
 
 ## Refonte 3D — phase 05A, 27 novembre 2026
 

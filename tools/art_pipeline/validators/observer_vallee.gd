@@ -3,6 +3,7 @@ extends SceneTree
 const SCENE := preload("res://scenes/world/yubaba_valley.tscn")
 const URBANISME := preload("res://scenes/world/yubaba_urbanisme.tscn")
 const ARCHITECTURE := preload("res://scenes/world/yubaba_architecture.tscn")
+const ARCHITECTURE_R := preload("res://scenes/world/yubaba_architecture_r.tscn")
 const PLAN := preload("res://godot/world/plan_vallee.gd")
 const VUES := [
 	["vue_aerienne", Vector3(-6,9,-28), -.19,.87,151.0],
@@ -38,12 +39,19 @@ func executer() -> void:
 		scene = URBANISME
 	if "--architecture" in args:
 		scene = ARCHITECTURE
+	if "--architecture-r" in args:
+		scene = ARCHITECTURE_R
 	zone = scene.instantiate()
 	root.add_child(zone)
+	var pret := Time.get_ticks_usec()
+	if "--sans-ombres" in args:
+		zone.soleil.shadow_enabled = false
 	await RenderingServer.frame_post_draw
 	print("VALLEE " + JSON.stringify({"mode":zone.mode_zone,"resolution":str(root.size),
 		"rendu":RenderingServer.get_current_rendering_method(),"pilote":RenderingServer.get_current_rendering_driver_name(),
 		"chargement_ms":(Time.get_ticks_usec()-depart)/1000.0,"profil":zone.profil}))
+	if "--audit" in args:
+		auditer(pret-depart)
 	if dossier != "-":
 		await captures()
 	if duree > 0:
@@ -61,6 +69,33 @@ func executer() -> void:
 		resultat.blit_rect(nouvelle,Rect2i(Vector2i.ZERO,nouvelle.get_size()),Vector2i(nouvelle.get_width(),0))
 		sauvegarde_ok = resultat.save_png(dossier.path_join("comparaison_phase_03_04.png")) == OK and sauvegarde_ok
 	quit(0 if sauvegarde_ok else 1)
+
+
+func auditer(construction_usec: int) -> void:
+	var total := zone.find_children("*","MeshInstance3D",true,false).size()
+	var instances := 0
+	var surfaces := 0
+	var uniques := {}
+	var textures := {}
+	for prototype in zone.find_children("Prototype_*","Node3D",true,false):
+		for vue in prototype.find_children("*","MeshInstance3D",true,false):
+			instances += 1
+			for i in range(vue.mesh.get_surface_count()):
+				surfaces += 1
+				var mat: Material = vue.mesh.surface_get_material(i)
+				if mat != null:
+					uniques[mat.get_instance_id()] = true
+					if mat is StandardMaterial3D and mat.albedo_texture != null:
+						textures[mat.albedo_texture.get_instance_id()] = true
+	print("AUDIT " + JSON.stringify({"construction_ms":construction_usec*.001,
+		"pigment_ms":zone.secteurs.temps_pigment_ms,"maillages_sol_ms":zone.secteurs.temps_maillages_ms,
+		"navigation_ms":zone.temps_navigation_ms,"mesh_instances_scene":total,
+		"lecture_prototypes_ms":zone.get("temps_lecture_prototypes_ms"),
+		"instances_prototypes_ms":zone.get("temps_instances_prototypes_ms"),
+		"mesh_instances_prototypes":instances,"surfaces_prototypes":surfaces,
+		"materiaux_prototypes":uniques.size(),"textures_prototypes":textures.size(),
+		"video_mem_octets_moteur":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
+		"ombres":zone.soleil.shadow_enabled}))
 
 
 func cadrer(i: int) -> void:

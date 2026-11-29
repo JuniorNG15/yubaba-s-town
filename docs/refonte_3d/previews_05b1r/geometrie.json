@@ -1,0 +1,62 @@
+﻿[
+  {
+    "fichier": "BLD_Maison_A_05B1.glb",
+    "octets": 396948,
+    "surfaces_glb": 12,
+    "triangles_maillages_uniques": 4894,
+    "materiaux": 12,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_A_05B1R.glb",
+    "octets": 735300,
+    "surfaces_glb": 1,
+    "triangles_maillages_uniques": 6046,
+    "materiaux": 1,
+    "textures": 1,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_B_05B1.glb",
+    "octets": 577840,
+    "surfaces_glb": 14,
+    "triangles_maillages_uniques": 7354,
+    "materiaux": 14,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_B_05B1R.glb",
+    "octets": 911056,
+    "surfaces_glb": 1,
+    "triangles_maillages_uniques": 8458,
+    "materiaux": 1,
+    "textures": 1,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_C_05B1.glb",
+    "octets": 427452,
+    "surfaces_glb": 12,
+    "triangles_maillages_uniques": 5250,
+    "materiaux": 12,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_C_05B1R.glb",
+    "octets": 724208,
+    "surfaces_glb": 1,
+    "triangles_maillages_uniques": 5882,
+    "materiaux": 1,
+    "textures": 1,
+    "squelettes": 0,
+    "animations": []
+  }
+]

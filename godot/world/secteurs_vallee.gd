@@ -14,11 +14,16 @@ var attente: Array[Vector2i] = []
 var journal: Array[Dictionary] = []
 var statique := false
 var dernier_chargement_ms := 0.0
+var temps_pigment_ms := 0.0
+var temps_maillages_ms := 0.0
 
 
 func installer() -> void:
 	var mat := StandardMaterial3D.new()
+	var debut := Time.get_ticks_usec()
 	mat.albedo_texture = pigment()
+	temps_pigment_ms = (Time.get_ticks_usec()-debut)*.001
+	debut = Time.get_ticks_usec()
 	mat.roughness = 1.0
 	for z in range(NOMBRE):
 		for x in range(NOMBRE):
@@ -31,6 +36,7 @@ func installer() -> void:
 			sol.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(sol)
 			permanents[id] = origine
+	temps_maillages_ms = (Time.get_ticks_usec()-debut)*.001
 
 
 func pigment() -> ImageTexture:
@@ -40,9 +46,13 @@ func pigment() -> ImageTexture:
 	for j in range(RESOLUTION):
 		for i in range(RESOLUTION):
 			var p := (Vector2(i,j)+Vector2.ONE*.5)*.5-Vector2.ONE*128.0
-			image.set_pixel(i,j,plan.teinte(p,plan.hauteur(p.x,p.y)))
+			image.set_pixel(i,j,plan.teinte(p,altitude_pigment(p)))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+
+func altitude_pigment(p: Vector2) -> float:
+	return plan.hauteur(p.x,p.y)
 
 
 func actualiser(cible: Vector3) -> void:

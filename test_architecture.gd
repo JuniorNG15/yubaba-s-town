@@ -4,7 +4,7 @@ const ARCHITECTURE := preload("res://scenes/world/yubaba_architecture.tscn")
 
 
 func instancier_vallee() -> Node3D:
-	var scene := ARCHITECTURE.instantiate()
+	var scene := scene_architecture().instantiate()
 	scene.ready.connect(func() -> void:
 		verifier(scene.destinations.size()==6,"registre métier à six destinations")
 		var racine := scene.get_node("PrévisualisationUrbanisme")
@@ -18,3 +18,7 @@ func instancier_vallee() -> Node3D:
 			verifier(absf(arrivee.y-scene.sol_maillage(Vector2(arrivee.x,arrivee.z)))<.85,"raccord du seuil "+code)
 	)
 	return scene
+
+
+func scene_architecture() -> PackedScene:
+	return ARCHITECTURE

@@ -16,6 +16,7 @@ var soleil: DirectionalLight3D
 var temps_etiquettes := 0.0
 var aide_vallee: Label
 var compteur_secteurs := 0.0
+var temps_navigation_ms := 0.0
 
 
 func creer_village() -> void:
@@ -54,7 +55,9 @@ func creer_village() -> void:
 		var demi := Vector2(2.8,2.15) if BATIMENTS_V2.has(nom) else Vector2(1.15,1.15)
 		obstacles.append(Rect2(p-demi,demi*2))
 	obstacles.append_array(obstacles_decoratifs())
+	var debut_navigation := Time.get_ticks_usec()
 	navigation.construire(terrain,obstacles)
+	temps_navigation_ms = (Time.get_ticks_usec()-debut_navigation)*.001
 	var decor := DecorTemoin.new()
 	for p in [Vector2(-18,0),Vector2(-10,6),Vector2(-35,-9),Vector2(18,-5)]:
 		decor.placer(self,DecorTemoin.LANTERNE,terrain,p,.55)
