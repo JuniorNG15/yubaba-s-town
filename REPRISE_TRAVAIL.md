@@ -1,11 +1,19 @@
 # Reprise du travail — yubaba's-town
 
+## Refonte 3D — phases 05A.1 et 05B.1, 29 novembre 2026
+
+- La phase 05A approuvée est enregistrée dans `405e66a`. Les phases 05A.1 et 05B.1 sont soumises à revue.
+- Les raccords des terrasses ont été élargis, les emprises résidentielles légèrement tournées et les soutènements recalés sur la surface triangulée. Les huit parcelles résidentielles, les quatre emplacements commerciaux et les six destinations sont conservés. [Corrections et captures](docs/refonte_3d/PHASE_05A1_CORRECTIONS.md)
+- Douze modules et trois maisons disposent d’une source Blender éditable et d’un GLB. L’atelier et la scène d’intégration sont accessibles sous `scenes/previews/atelier_architecture.tscn` et `scenes/world/yubaba_architecture.tscn`. [Architecture, preuves et mesures](docs/refonte_3d/PHASE_05B1_ARCHITECTURE.md)
+- Sur Iris Xe à 1152 × 720, l’intégration atteint 30,1 i/s sur la place, 26,1 en immersion et 35,9 en traversée. La traversée a un P95 de 41,3 ms, avec 554 Mio de pic résident pour l’essai court. Les journaux de topographie et d’intégration montrent une variabilité entre les lancements.
+- Les 89 tests Python et sept tests Godot passent. Les onze tours projetés, les quatre empreintes et le bilan S=5/I=0/R=2 sont préservés. Attendre la validation artistique avant tout commit de 05A.1 ou 05B.1 et avant de commencer une nouvelle phase.
+
 ## Refonte 3D — phase 05A, 27 novembre 2026
 
 - La phase 04 est la référence technique dans `62a9d3c`. La revue artistique a confirmé le besoin de retravailler la composition et les raccords de terrain. Le périmètre autorisé se limite à l’urbanisme et à la préparation du sol.
 - Scène `scenes/world/yubaba_urbanisme.tscn`, avec huit emplacements d’habitation, quatre parcelles de marché, six destinations historiques, terrasses, jardins et secteur artisanal. Les zones réservées et les volumes de prévisualisation guident la revue. La scène de référence reste accessible sous `scenes/world/yubaba_valley.tscn`.
 - Les 89 tests Python et six tests Godot passent. Le rejeu conserve l’état des onze tours, 494 événements, sept habitants, onze points et S=5/I=0/R=2 au tour 10. Quatre empreintes SHA-256 vérifiées.
-- À 1152 × 720, 32,57 i/s sur la place, 28,13 en immersion et 37,99 en traversée. P95 de 34,17 ms en traversée et pic résident de 543,85 Mio sur l’essai court. Le rapport regroupe les commandes, comparatifs, captures et limites. Le commit de 05A et la phase 05B attendent la validation. [Urbanisme et captures](docs/refonte_3d/PHASE_05A_URBANISME.md)
+- À 1152 × 720, 32,57 i/s sur la place, 28,13 en immersion et 37,99 en traversée. P95 de 34,17 ms en traversée et pic résident de 543,85 Mio sur l’essai court. La phase 05A a été validée, puis enregistrée dans `405e66a`. [Urbanisme et captures](docs/refonte_3d/PHASE_05A_URBANISME.md)
 
 ## Refonte 3D — phase 04, 27 novembre 2026
 

@@ -1,0 +1,152 @@
+﻿[
+  {
+    "fichier": "MOD_Auvent_05B1.glb",
+    "octets": 7700,
+    "surfaces_glb": 2,
+    "triangles_maillages_uniques": 76,
+    "materiaux": 2,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Charpente_05B1.glb",
+    "octets": 6604,
+    "surfaces_glb": 1,
+    "triangles_maillages_uniques": 80,
+    "materiaux": 1,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Cheminee_05B1.glb",
+    "octets": 22188,
+    "surfaces_glb": 2,
+    "triangles_maillages_uniques": 264,
+    "materiaux": 2,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Enduit_Colombages_05B1.glb",
+    "octets": 33980,
+    "surfaces_glb": 2,
+    "triangles_maillages_uniques": 436,
+    "materiaux": 2,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Escalier_05B1.glb",
+    "octets": 14576,
+    "surfaces_glb": 1,
+    "triangles_maillages_uniques": 176,
+    "materiaux": 1,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Fenetre_05B1.glb",
+    "octets": 26664,
+    "surfaces_glb": 4,
+    "triangles_maillages_uniques": 312,
+    "materiaux": 4,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Jardiniere_05B1.glb",
+    "octets": 15700,
+    "surfaces_glb": 2,
+    "triangles_maillages_uniques": 144,
+    "materiaux": 2,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Porte_05B1.glb",
+    "octets": 25116,
+    "surfaces_glb": 3,
+    "triangles_maillages_uniques": 284,
+    "materiaux": 3,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Soubassement_05B1.glb",
+    "octets": 70796,
+    "surfaces_glb": 2,
+    "triangles_maillages_uniques": 684,
+    "materiaux": 2,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Soutenement_05B1.glb",
+    "octets": 70068,
+    "surfaces_glb": 2,
+    "triangles_maillages_uniques": 688,
+    "materiaux": 2,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Toiture_05B1.glb",
+    "octets": 115032,
+    "surfaces_glb": 4,
+    "triangles_maillages_uniques": 1556,
+    "materiaux": 4,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "MOD_Volet_05B1.glb",
+    "octets": 7180,
+    "surfaces_glb": 2,
+    "triangles_maillages_uniques": 68,
+    "materiaux": 2,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_A_05B1.glb",
+    "octets": 396948,
+    "surfaces_glb": 12,
+    "triangles_maillages_uniques": 4894,
+    "materiaux": 12,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_B_05B1.glb",
+    "octets": 577840,
+    "surfaces_glb": 14,
+    "triangles_maillages_uniques": 7354,
+    "materiaux": 14,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  },
+  {
+    "fichier": "BLD_Maison_C_05B1.glb",
+    "octets": 427452,
+    "surfaces_glb": 12,
+    "triangles_maillages_uniques": 5250,
+    "materiaux": 12,
+    "textures": 0,
+    "squelettes": 0,
+    "animations": []
+  }
+]
