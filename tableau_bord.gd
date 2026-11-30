@@ -23,6 +23,7 @@ var onglets := TabContainer.new()
 var statut := Label.new()
 var metriques := Label.new()
 var delais := Label.new()
+var mesurer_delais_flux := true
 var incidents := Label.new()
 var horloge := Label.new()
 var agents := SpinBox.new()
@@ -467,6 +468,9 @@ func recevoir(e: Dictionary) -> void:
 	incidents.text = "\n".join(erreurs)
 
 func actualiser_delais() -> void:
+	if not mesurer_delais_flux:
+		delais.text = "Délais réseau non mesurés en lecture locale"
+		return
 	var reception := "—"
 	var application := "—"
 	if village.receptions_mesurees > 0:

@@ -44,6 +44,8 @@ func _ready() -> void:
 		return
 	if is_instance_valid(tableau):
 		tableau.commandes_autorisees = false
+		tableau.mesurer_delais_flux = false
+		tableau.actualiser_delais()
 		for enfant in tableau.get_children():
 			if enfant is Timer:
 				enfant.stop()
