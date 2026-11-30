@@ -1,0 +1,4 @@
+﻿{"mode":"regles","evenements":359,"sir":{"I":0,"R":2,"S":5},"appels_llm":0,"resultats":[]}
+{"mode":"hybride","evenements":99,"sir":{"I":2,"R":0,"S":5},"appels_llm":1,"resultats":[{"ok":false,"ms":22176,"categorie":"delai_depasse"}]}
+{"scenario":"prechauffe","mode":"regles","evenements":359,"sir":{"I":0,"R":2,"S":5},"appels_llm":0,"resultats":[]}
+{"scenario":"prechauffe","mode":"hybride","evenements":98,"sir":{"I":2,"R":0,"S":5},"appels_llm":2,"resultats":[{"ok":true,"ms":18848},{"ok":true,"ms":11503}]}

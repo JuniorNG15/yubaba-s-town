@@ -1,0 +1,50 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 - Build 30.0.101.2079 - Compatibility - Using Device: Intel - Intel(R) Iris(R) Xe Graphics
+
+CYCLE {"n":1,"noeuds":796,"objets":3187.0,"ressources":277.0,"s":17.71105}
+CYCLE {"n":2,"noeuds":796,"objets":3190.0,"ressources":277.0,"s":27.86547}
+CYCLE {"n":3,"noeuds":805,"objets":3207.0,"ressources":277.0,"s":60.623794}
+CYCLE {"n":4,"noeuds":796,"objets":3190.0,"ressources":277.0,"s":78.24763}
+CYCLE {"n":5,"noeuds":796,"objets":3190.0,"ressources":277.0,"s":88.442674}
+CYCLE {"n":6,"noeuds":805,"objets":3207.0,"ressources":277.0,"s":121.146565}
+CYCLE {"n":7,"noeuds":796,"objets":3190.0,"ressources":277.0,"s":138.753796}
+CYCLE {"n":8,"noeuds":796,"objets":3190.0,"ressources":277.0,"s":148.861408}
+CYCLE {"n":9,"noeuds":805,"objets":3207.0,"ressources":277.0,"s":181.465698}
+CYCLE {"n":10,"noeuds":796,"objets":3190.0,"ressources":277.0,"s":199.103816}
+CYCLE {"n":11,"noeuds":796,"objets":3190.0,"ressources":277.0,"s":209.227645}
+CYCLE {"n":12,"noeuds":805,"objets":3207.0,"ressources":277.0,"s":241.847472}
+CYCLE {"n":13,"noeuds":796,"objets":3192.0,"ressources":277.0,"s":259.494048}
+CYCLE {"n":14,"noeuds":796,"objets":3192.0,"ressources":277.0,"s":269.623695}
+CYCLE {"n":15,"noeuds":805,"objets":3209.0,"ressources":277.0,"s":302.227628}
+CYCLE {"n":16,"noeuds":796,"objets":3192.0,"ressources":277.0,"s":319.837591}
+CYCLE {"n":17,"noeuds":796,"objets":3192.0,"ressources":277.0,"s":329.97483}
+CYCLE {"n":18,"noeuds":805,"objets":3209.0,"ressources":277.0,"s":362.642324}
+CYCLE {"n":19,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":380.311925}
+CYCLE {"n":20,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":390.45985}
+CYCLE {"n":21,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":423.080416}
+CYCLE {"n":22,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":440.717859}
+CYCLE {"n":23,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":450.809589}
+CYCLE {"n":24,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":483.498321}
+CYCLE {"n":25,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":501.143032}
+CYCLE {"n":26,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":511.283384}
+CYCLE {"n":27,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":543.904813}
+CYCLE {"n":28,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":561.527209}
+CYCLE {"n":29,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":571.669235}
+CYCLE {"n":30,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":604.254717}
+CYCLE {"n":31,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":621.89698}
+CYCLE {"n":32,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":632.018057}
+CYCLE {"n":33,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":664.610163}
+CYCLE {"n":34,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":682.26699}
+CYCLE {"n":35,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":692.393151}
+CYCLE {"n":36,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":725.036066}
+CYCLE {"n":37,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":742.717474}
+CYCLE {"n":38,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":752.905302}
+CYCLE {"n":39,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":785.524882}
+CYCLE {"n":40,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":803.112836}
+CYCLE {"n":41,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":813.273912}
+CYCLE {"n":42,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":845.905363}
+CYCLE {"n":43,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":863.538064}
+CYCLE {"n":44,"noeuds":796,"objets":3193.0,"ressources":277.0,"s":873.680823}
+CYCLE {"n":45,"noeuds":805,"objets":3210.0,"ressources":277.0,"s":906.306903}
+ENDURANCE_OK {"agents":7,"controles":676,"cycles":45,"images":37435,"max_image_ms":218.286,"p95_ms":30.647,"s":906.327542,"vues":315}
+SORTIE=0

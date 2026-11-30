@@ -1,0 +1,13 @@
+﻿node_3d TEST_NODE_3D echecs=0
+tableau_bord TEST_TABLEAU_BORD echecs=0
+phase01 TEST_PHASE01 echecs=0 tours_compares=22
+zone_temoin TEST_ZONE_TEMOIN OK
+vallee TEST_VALLEE OK
+urbanisme TEST_VALLEE OK
+architecture TEST_VALLEE OK
+architecture_r TEST_VALLEE OK
+mvp TEST_VALLEE OK
+----------------------------------------------------------------------
+Ran 89 tests in 14.185s
+
+OK

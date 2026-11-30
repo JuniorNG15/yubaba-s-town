@@ -1,5 +1,12 @@
 # Reprise du travail — yubaba's-town
 
+## Gel du MVP et soutenance — 30 novembre 2026
+
+- Le gel part de `1d4241d`. La stabilisation `f3f0e28` indique que les délais réseau ne sont pas mesurés en rejeu. Le mode direct conserve ses mesures et le backend scientifique est intact.
+- Profil Économique à 960 × 600, endurance de 15 min 06 s, 45 cycles, 676 contrôles, code de sortie 0 et 277 ressources stables. Les neuf tests Godot, les 89 tests Python et les quatre empreintes passent.
+- Les scénarios A hors ligne et B direct, les six captures et la vidéo de 2 min 24 s sont prêts. Prévoir le préchauffage d’Ollama en direct. Le dernier essai hybride préchauffé a validé deux décisions. [Guide de soutenance](docs/mvp/DEMONSTRATION.md) · [Rapport](docs/mvp/soutenance/RAPPORT.md)
+- Sauvegarde locale `livraison/YubabasTown-MVP-V1.0-soutenance.zip`, avec contrôle SHA-256. [Restauration](docs/mvp/soutenance/RESTAURATION.md)
+
 ## MVP V1.0 — lot 4, 29 novembre 2026
 
 - Point d’entrée Godot sur `scenes/world/yubaba_mvp.tscn`. Lancer le rejeu par `lancer_mvp.ps1`, avec `-Economique` recommandé sur Iris Xe. Le mode direct est disponible via `-Mode Direct`. [Lancement](docs/mvp/LANCEMENT.md) · [Démonstration](docs/mvp/DEMONSTRATION.md)
