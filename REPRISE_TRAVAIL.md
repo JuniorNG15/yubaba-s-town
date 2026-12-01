@@ -7,7 +7,7 @@
 - `backend/monde.py` route via le service Laya : `creer_habitant(..., laya_url=...)` construit `RouteurDecision` sur `LAYA_URL` (défaut `http://localhost:8081/decider`). Chaque décision porte `routeur_source` (`laya`/`heuristique`) et `p_escalade` ; le bilan expose `appels_laya` et `replis_laya`. Vérifié : avec Laya actif, `routeur_source=laya` ; sans Laya, repli enregistré.
 - `serveur.py` accepte les clés `archi` (`unique`/`routeur`) et `laya_url`. Vérifications consignées : `python -m tests.backend` (6/6), fonctions de `test_monde` (7), `test_router` (5) et `test_laya_client` (2) au vert.
 - Nouvel onglet **« Démarrage »** dans `tableau_bord.gd` : village prédéfini, paramètres maladie (`beta`, `gamma`, `delai_bulletin`, `politique`) et métriques backend. `configuration()` transmet les paramètres maladie; le test Godot a été mis à jour pour les quatre onglets.
-- Le rapport [Écarts de l’écran de démarrage](docs/mvp/ECARTS_FRONT_BACKEND.md) a été rédigé avant l’intégration du commit distant `6c880db`; il doit être révisé pour décrire les contrôles et le routage désormais présents.
+- Le rapport [Écarts de l’écran de démarrage](docs/mvp/ECARTS_FRONT_BACKEND.md) a été actualisé après l’intégration de `6c880db`. Il distingue l’API locale utilisée par Godot du moteur adapté lancé par Compose, note que `archi` n’est pas consommé par l’ancien producteur, que les clients Qwen ne sont pas injectés dans le parcours adapté et relève l’import `MondeAgents` à vérifier.
 
 ## Incident Kafka — 1er décembre 2026
 

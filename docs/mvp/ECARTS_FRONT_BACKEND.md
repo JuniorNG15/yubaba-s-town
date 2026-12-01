@@ -1,170 +1,133 @@
 # Écran de démarrage Godot : écarts avec le backend adapté
 
-**Périmètre :** contrôles et libellés de démarrage, choix des habitants et
-modèles, puis comparaison avec le chemin d’exécution backend présent dans le
-dépôt. Audit statique des sources; aucun run ou appel de modèle n’a été lancé
-pour ce rapport.
+**Périmètre :** affichage et contrôles de démarrage, choix des habitants et
+modèles, puis raccordement aux chemins backend du dépôt. Audit statique; aucun
+run ni appel de modèle n’a été lancé pour ce rapport.
 
 ## Conclusion
 
-L’écran de démarrage de [tableau_bord.gd](../../tableau_bord.gd) présente encore
-les options de l’ancien parcours direct : stratégie « Règles/Hybride », choix
-per-habitant « Règles / Qwen 1,5B / Qwen 3B », RAG et configuration envoyée à
-l’API locale `127.0.0.1:8780`.
+Depuis le commit `6c880db`, Godot dispose bien d’un onglet **Démarrage**, de
+paramètres de maladie, d’un choix d’architecture **Modèle unique / Routeur
+Laya**, et des choix Qwen 0,5B / 7B. Le rapport antérieur à ce commit n’était
+donc plus à jour.
 
-Le backend adapté décrit une autre architecture : un routeur Laya choisit entre
-S1 et S2; le code déclare Qwen2.5 1,5B pour S1 et Qwen2.5 7B pour S2. Toutefois,
-le chemin de démarrage du conteneur ne fournit pas de client Ollama aux systèmes
-S1/S2, et S1 utilise actuellement son action déterministe par défaut. Laya est
-un service heuristique déterministe décrit comme « 421M équivalent », pas un
-modèle neuronal 0,5B chargé. Les choix affichés ne représentent donc ni le
-routage Laya, ni les modèles effectivement appelés.
+Le principal écart n’est plus l’absence d’options : c’est que l’écran envoie
+ces options à l’API historique, alors que le chemin Docker adapté lance un
+autre moteur. Dans le chemin historique, `archi` est validé mais n’est pas
+consommé; dans le chemin adapté, Laya est raccordé, mais les clients Qwen ne
+sont pas fournis. Le dépôt ne démontre donc pas encore un run Godot où le
+routeur Laya utilise réellement Qwen 0,5B et 7B.
 
-Plus fondamentalement, l’écran et le backend adapté ne sont pas reliés par une
-API commune : Godot appelle le serveur historique, tandis que Compose lance
-`simulation.core.main`. Avant de refaire les libellés, il faut choisir et
-connecter un seul chemin de démarrage, puis afficher la configuration effective
-renvoyée par ce backend.
+## Ce que l’écran affiche et transmet
 
-## Deux chemins backend distincts
+Dans [tableau_bord.gd](../../tableau_bord.gd) :
 
-### Chemin appelé par l’écran Godot
+- **Démarrage** affiche un village fixe de sept profils, les paramètres
+  `beta` (0,25), `gamma` (0,1), délai du bulletin (2), politique (`marche2`)
+  et un résumé des métriques reçues.
+- **Simulation** permet de choisir la population (7 à 200, initialement 12),
+  le mode, la stratégie générale, l’architecture, des affectations par
+  habitant, le RAG, la graine (42) et le nombre de tours (30).
+- `configuration()` envoie ces valeurs à `POST /api/start`, dont `archi`
+  (`unique` ou `routeur`) et, si définies, les affectations individuelles
+  (`regles`, `qwen2.5:0.5b-instruct` ou `qwen2.5:7b-instruct`).
+- Le menu de choix individuel affiche « Modèle 0,5B (tous) » et « Modèle 7B
+  (tous) ». Le mot « tous » est trompeur ici : ce menu affecte le modèle à un
+  habitant sélectionné.
 
-Le tableau de bord envoie `POST /api/start` à
-`http://127.0.0.1:8780/api/` ([tableau_bord.gd](../../tableau_bord.gd)). Le
-serveur local [serveur.py](../../backend/serveur.py) fusionne la requête avec
-`config/demo.json` puis lance
-[producteur_monde.py](../../backend/producteur_monde.py), lequel importe
-[temps.py](../../backend/temps.py) et l’ancien moteur `MondeUnifie`.
+Le panneau Démarrage ne montre pas les choix de modèles et d’habitants; ils se
+trouvent dans l’onglet Simulation. De plus, le panneau annonce sept habitants
+alors que la population initiale configurée est 12. Le backend historique peut
+générer des profils supplémentaires, mais ils ne figurent pas dans la liste
+statique du village.
 
-Les choix historiques `qwen2.5:1.5b-instruct` et `qwen2.5:3b-instruct` sont
-acceptés par [affectations.py](../../backend/affectations.py) et par le
-validateur de cette API. Cela ne les rend pas compatibles avec le backend
-adapté.
+## Deux chemins backend différents
 
-De plus, la chaîne historique n’est pas raccordée proprement aux sources
-actuelles : `monde_info.py` importe `MondeAgents` depuis `monde.py`, alors que
-la version actuelle de [monde.py](../../backend/monde.py) définit `Monde` et ne
-définit pas `MondeAgents`. Le producteur lancé par l’API risque donc de
-s’arrêter à l’import, avant d’exécuter une simulation.
+### API locale appelée par Godot
 
-### Backend adapté lancé par Docker Compose
+Godot appelle `http://127.0.0.1:8780/api/`. Le serveur local
+[serveur.py](../../backend/serveur.py) valide les champs, fusionne la
+configuration et lance [producteur_monde.py](../../backend/producteur_monde.py).
+Ce producteur construit `MondeTemporel`, qui utilise l’ancien moteur
+[monde_unifie.py](../../backend/monde_unifie.py).
 
-[docker-compose.yml](../../docker-compose.yml) lance le service `backend` avec
-[Dockerfile.backend](../../Dockerfile.backend), dont la commande est
-`python -m simulation.core.main`. Ce chemin n’expose pas l’API Godot sur le
-port 8780; l’interface ne peut pas lui envoyer sa configuration directement.
+Dans ce chemin :
 
-Le point d’entrée
-[main.py](../../simulation/core/main.py) charge un fichier de configuration et
-crée des habitants, mais :
+- Les affectations par habitant et les modèles Qwen 0,5B/7B sont reconnus par
+  [affectations.py](../../backend/affectations.py) et
+  `MondeUnifie`; les décisions LLM appellent `llm.decider()` avec le modèle
+  affecté. Cela décrit le code, pas la disponibilité effective de ces modèles
+  dans Ollama.
+- La stratégie générale, le mode et le RAG sont des contrôles de cet ancien
+  moteur.
+- `archi` est accepté par le validateur de l’API, mais le producteur ne le
+  retire pas et ne le transmet à aucun routeur. Il passe les champs restants à
+  `MondeTemporel`; le choix « Routeur Laya » n’est donc pas implémenté dans ce
+  parcours. `laya_url`, s’il est fourni, n’est pas davantage raccordé à ce
+  moteur.
+- Il existe aussi un blocage de source à vérifier : [monde_info.py](../../backend/monde_info.py)
+  importe `MondeAgents` depuis [monde.py](../../backend/monde.py), mais le
+  fichier actuel définit `Monde` et ne définit pas `MondeAgents`. Cette
+  incohérence peut empêcher l’import du producteur avant le démarrage du run.
 
-- il ne lit pas `AGENT_COUNT=30` ni `SIMULATION_MODE=async` définis dans Compose;
-- sans `profils` dans le fichier, il crée ses sept profils codés en dur;
-- le mode vient de l’argument CLI `--mode` (`sync`/`async`), dont la valeur par
-  défaut est `sync`;
-- les réglages Godot `nombre_agents`, `mode`, `affectations`, `rag`, `graine` et
-  `tours` ne lui sont pas transmis par une API.
+### Moteur adapté lancé par Docker Compose
 
-**Écart d’intégration prioritaire :** le formulaire Godot pilote le serveur
-historique, pas ce service adapté. L’affichage ne peut donc pas refléter le
-run Docker tant que ces deux chemins ne sont pas unifiés.
+[docker-compose.yml](../../docker-compose.yml) lance `simulation.core.main`
+dans le service `backend`. Ce point d’entrée utilise `backend/monde.py`, crée
+les composants S1/S2 et le routeur Laya. Ce service n’expose pas l’API HTTP
+locale du port 8780 : l’écran Godot ne lui transmet donc pas sa configuration.
 
-## Modèles et routeur : affichage vs réalité du code
+Dans ce chemin :
 
-| Élément | Affiché aujourd’hui dans Godot | Déclaré par le backend adapté | Ce qui est effectivement raccordé |
-|---|---|---|---|
-| Modèle léger / S1 | Qwen 1,5B sélectionnable par habitant | `Systeme1` déclare `qwen2.5:1.5b-instruct` | `creer_habitant()` ne reçoit pas de `llm_client`; `Monde._decider_agent()` appelle `action_par_defaut()`, pas `Systeme1.decidor()`. Pas d’appel Qwen S1 dans ce chemin. |
-| Modèle délibératif / S2 | Qwen 3B sélectionnable par habitant | `Systeme2` déclare `qwen2.5:7b-instruct` | Le routeur peut demander S2, mais le client est `None`; `Systeme2.decidor()` retourne alors `None` et le moteur se replie. Le 7B est déclaré, pas effectivement appelé. |
-| Routeur | Aucun contrôle ou statut Laya | [RouteurDecision](../../simulation/agents/router.py) appelle Laya, seuil d’escalade 0,5 et budget S2 | Le routeur est créé par `creer_habitant()` et appelé par `_decider_agent()`. Il utilise Laya si le service répond, sinon le repli heuristique local. |
-| Laya / cible 0,5B | Non affiché | Laya est décrit comme « 421M équivalent » | [server.py](../../services/laya/server.py) calcule des scores par règles et bruit déterministe; aucune charge de poids ni inférence neuronale. La dépendance ne contient que FastAPI, Uvicorn et Pydantic. Ce n’est pas un modèle réel de 0,5B. |
-| Qwen 3B | Proposé dans le menu Godot | Aucun modèle 3B dans le chemin S1/S2 adapté | Option héritée, non représentative du backend adapté. |
-| Champ `model_tier` par habitant | Aucun tier S1/S2 explicite | Profils marqués `1B` ou `7B` | `model_tier` est stocké sur l’habitant mais n’est pas consulté par le routeur ni par `_decider_agent()`. Il ne sélectionne donc pas le modèle réellement utilisé. |
+- [monde.py](../../backend/monde.py) déclare S1 comme
+  `qwen2.5:0.5b-instruct`, S2 comme `qwen2.5:7b-instruct` et crée un
+  `RouteurDecision` avec `LAYA_URL`.
+- [main.py](../../simulation/core/main.py) appelle `creer_habitant()` sans
+  `llm_client`. Dans [system1.py](../../simulation/agents/system1.py), le
+  moteur utilise actuellement l’action par défaut au lieu d’appeler le
+  modèle; S2 ne peut pas appeler Qwen sans client. Les identifiants de modèles
+  sont donc configurés, mais leur inférence n’est pas raccordée dans ce
+  chemin.
+- [router.py](../../simulation/agents/router.py) contacte Laya. Le service
+  [server.py](../../services/laya/server.py) est une heuristique déterministe
+  décrite comme « 421M équivalent »; ce n’est pas un modèle Qwen 0,5B chargé.
+- `main.py` charge ses profils et paramètres depuis un fichier de configuration.
+  Il ne lit pas les contrôles Godot via une API; les valeurs Compose
+  `AGENT_COUNT` et `SIMULATION_MODE` ne sont pas lues par ce point d’entrée.
 
-Le code déclare ainsi trois notions différentes qu’il ne faut pas confondre :
+## Écarts et recommandations
 
-1. **Laya** : routeur de décision/escalade, actuellement simulé par des règles;
-2. **S1** : modèle léger déclaré Qwen 1,5B, mais non appelé dans le chemin
-   actuel;
-3. **S2** : modèle Qwen 7B déclaré, mais non appelé faute de client Ollama.
-
-Le dépôt ne montre pas de modèle génératif réel de **0,5B**. Si la cible 0,5B
-désigne Laya, il faut l’afficher comme un routeur simulé jusqu’à l’intégration
-de ses vrais poids. Si elle désigne un modèle S1 distinct, son identifiant et
-son client manquent encore. Ce choix doit être clarifié avant d’ajouter une
-étiquette « 0,5B » à l’écran.
-
-## Contrôles de démarrage à revoir
-
-| Contrôle actuel | Écart avec le backend adapté | Recommandation d’affichage |
+| Contrôle / affichage | État dans le code | À faire |
 |---|---|---|
-| **Habitants** : 7–200, valeur initiale 12 | Le point d’entrée adapté crée sept profils par défaut. `AGENT_COUNT=30` n’est pas lu. | Garder le contrôle seulement après transmission du nombre/profils au backend; afficher la population effective retournée. D’ici là, ne pas annoncer que 12 ou 30 seront lancés. |
-| **Rythme** : Synchrone/Asynchrone | Godot envoie `synchrone`/`asynchrone`; le point d’entrée adapté attend `sync`/`async` via CLI. La variable Compose `SIMULATION_MODE` n’est pas lue. | Garder après définition d’un champ API et mapping explicite; sinon masquer/désactiver ce contrôle. |
-| **Stratégie générale** : Règles/Hybride | « Hybride » est une option de l’ancien moteur. Le backend adapté route automatiquement S1/S2 selon Laya et le budget. | Remplacer par un indicateur explicite « Routage automatique Laya (S1/S2) ». Ne pas le faire passer pour le mode `hybride` historique. |
-| **Stratégie par habitant** : Par défaut/Règles/Qwen 1,5B/Qwen 3B | Ces valeurs sont des affectations de l’ancien backend; le backend adapté ne reçoit pas cette carte et ne consomme pas `model_tier`. | Retirer les choix de modèles actuels. Réintroduire une affectation uniquement après décision sur la sémantique du tier et son implémentation backend. |
-| **Documents RAG** | Le booléen contrôle le RAG lexical de l’ancien moteur. `VectorRAG` existe, mais n’est pas appelé par le point d’entrée adapté. | Masquer jusqu’à ce que l’ingestion, les embeddings, la récupération et leur activation soient réellement reliés au run. |
-| **Graine** et **Tours** : 42 et 30 | Le nouveau point d’entrée sait lire graine/tours dans un fichier de configuration (démo : 42 et 40), mais ne reçoit pas les modifications de Godot. | Garder ces réglages si l’API les transmet et renvoie la configuration effective; sinon les rendre indisponibles pour éviter un faux sentiment de contrôle. |
-| **Choix des individus** | La liste Godot construit des IDs `corvale-*`; le chemin adapté charge des profils depuis un fichier et n’expose pas de sélection à l’écran. | Garder le sélecteur d’individu pour consultation/affectation seulement après une API de profils commune. Ne pas supposer que les IDs choisis modifient déjà les profils Docker. |
-
-Le test actuel du tableau de bord, [test_tableau_bord.gd](../../test_tableau_bord.gd),
-valide précisément les anciens choix Qwen 1,5B/3B et les chaînes
-`synchrone`/`asynchrone`. Il devra être mis à jour en même temps que l’écran et
-le contrat API; le test actuel protège l’ancien affichage, pas la compatibilité
-avec l’architecture adaptée.
-
-## Ce qu’on peut garder, retirer ou transformer
-
-### À garder, sous condition de raccordement
-
-- La structure de lancement et le récapitulatif de configuration.
-- La graine, le nombre de tours et le rythme, si l’API les transmet réellement
-  au point d’entrée adapté.
-- La liste des habitants si elle provient des profils effectivement chargés par
-  le backend et si les IDs affichés sont ceux du run.
-- Un réglage par habitant uniquement si le backend définit et consomme un vrai
-  choix par profil (par exemple tier autorisé), plutôt qu’un nom de modèle
-  arbitraire.
-
-### À retirer ou masquer dans l’écran actuel
-
-- Les choix **Qwen 1,5B / Qwen 3B** présentés comme modèles réellement utilisés.
-- Le toggle **Règles / Hybride** présenté comme équivalent au routeur S1/S2.
-- Le toggle **RAG** tant que le chemin adapté ne l’active pas.
-- Les valeurs 12 habitants/30 tours présentées comme configuration effective
-  quand le backend lancé ne les reçoit pas.
-
-### À ajouter lorsque le raccordement sera effectif
-
-- Une ligne non ambiguë : **Routeur : Laya automatique**, avec état disponible /
-  repli heuristique, seuil et budget restant.
-- Les identifiants réels des modèles **S1** et **S2**, leurs tailles et leur
-  statut Ollama (installé, chargé, appel réussi); ces valeurs doivent venir du
-  backend, pas de chaînes codées en dur dans Godot.
-- Un résumé de configuration effective après fusion des réglages, plus la
-  population et les profils réellement démarrés.
-- Dans le bilan, les comptes d’escalades Laya, appels S1/S2, replis et erreurs
-  de modèle, avec distinction entre routeur et génération.
+| Village « 7 habitants » / population initiale 12 | Le premier onglet affiche sept profils fixes; l’onglet Simulation démarre à 12. Les profils supplémentaires du moteur historique ne sont pas montrés. | Synchroniser le nombre affiché et la population effective, ou préciser « 7 profils de base; habitants supplémentaires générés ». |
+| Choix Qwen 0,5B / 7B par habitant | Les identifiants correspondent aux choix de l’ancien moteur. Le moteur adapté déclare les mêmes tailles, mais n’a pas de client LLM raccordé. | Garder les modèles comme choix seulement si l’API les transmet au moteur qui les exécute; afficher séparément disponibilité et appels réellement réussis. |
+| Libellé « (tous) » dans le menu individuel | Le choix est appliqué à l’habitant courant, pas à l’ensemble du village. | Remplacer par « Qwen 0,5B pour cet habitant » / « Qwen 7B pour cet habitant ». |
+| Architecture « Routeur Laya » | Visible et validée par l’API locale, mais non consommée par le producteur historique. Le moteur adapté utilise Laya, mais n’est pas piloté par cette API. | Relier `archi` au moteur adapté avant de présenter ce choix comme actif. Distinguer « modèle Qwen » et « routeur Laya ». |
+| Stratégie Règles/Hybride | Appartient à `MondeUnifie`; ce n’est pas le sélecteur du routeur S1/S2. | Définir explicitement la relation entre stratégie et architecture, ou supprimer le doublon de l’écran adapté. |
+| RAG | Le booléen correspond au moteur historique; il n’est pas transmis au point d’entrée adapté par l’interface. | Masquer/désactiver dans le parcours adapté jusqu’à ce que sa récupération soit raccordée au run. |
+| Paramètres maladie, politique, graine et tours | Présents dans la configuration envoyée au serveur local et utilisés par le parcours historique. Ils ne sont pas transmis au service Docker par l’écran actuel. | Garder dans le parcours Godot uniquement si le même schéma est reçu par le moteur choisi et archivé comme configuration effective. |
+| Métriques backend | Le panneau affiche les métriques reçues; il ne prouve pas à lui seul que Laya ou les modèles ont été appelés. | Ajouter des métriques distinctes : décisions routées par Laya, appels Qwen S1/S2, replis et erreurs. |
 
 ## Ordre de correction proposé
 
-1. **Choisir le point d’entrée unique** : créer/adopter une API pour
-   `simulation.core.main` ou décider explicitement que l’interface pilote
-   l’ancien moteur; ne pas mélanger les deux.
-2. **Raccorder réellement les modèles** : fournir un client Ollama à S1/S2,
-   décider si S1 doit être un vrai modèle 0,5B ou le Qwen 1,5B déjà déclaré,
-   et faire respecter `model_tier` si ce réglage reste.
-3. **Décider le rôle produit de Laya** : routeur 0,5B réel à intégrer, ou
-   simulateur déterministe à présenter comme tel. Laya ne doit pas être
-   étiqueté comme un modèle chargé tant qu’il n’y a pas de poids.
-4. **Aligner les contrôles** : profils/population, mode, tours/graine, modèles
-   et RAG doivent être des champs du même schéma API et figurer dans le JSON
-   effectif du run.
-5. **Reconcevoir l’écran** autour du routage S1/S2 et actualiser les tests
-   Godot/API sur les valeurs et les effets réellement pris en charge.
+1. Corriger l’incohérence d’import `MondeAgents` et vérifier qu’un lancement
+   local atteint effectivement le moteur.
+2. Choisir un seul parcours de démarrage pour Godot et le backend adapté; faire
+   transiter toute la configuration par le même contrat API.
+3. Raccorder `archi`, `laya_url`, les profils, les affectations, le RAG et les
+   paramètres de simulation au moteur retenu.
+4. Fournir et vérifier les clients Qwen pour S1/S2; exposer à Godot les modèles
+   installés, les appels réels et les replis, plutôt que seulement les noms
+   configurés.
+5. Clarifier dans l’écran la différence entre modèle de décision et routeur,
+   corriger les libellés per-habitant et aligner la population affichée.
+6. Ajouter un test d’intégration qui démarre par l’API Godot et vérifie les
+   affectations effectives, le chemin Laya et les appels modèles. Les tests UI
+   actuels vérifient surtout la forme de la configuration, pas son exécution par
+   le moteur adapté.
 
-## Limite de cet audit
+## Limite
 
-Ce rapport porte sur l’affichage de démarrage et le raccordement aux chemins
-backend. Il ne valide pas en exécution la disponibilité de Kafka, PostgreSQL,
-Ollama ou Laya. L’incompatibilité distincte du contrat d’événements Godot/Python
-reste à traiter lors de l’intégration bout en bout.
+Cet audit compare les sources et contrats présents dans le dépôt. Il ne
+confirme pas en exécution que Kafka, Ollama ou Laya sont disponibles, ni que
+les modèles Qwen sont installés ou chargés.
