@@ -1,291 +1,580 @@
-import random
+"""Cœur de simulation — monde épidémique à double sens.
+
+États : S → E → Ia/Is → D → R avec phénotypes symptomatiques.
+sim_time au format « J3 · 14:00 ».
+Règles physiques : pas de téléportation, portée de perception par rôle.
+"""
+
+from __future__ import annotations
+
+import copy
 import math
-import re
-from itertools import combinations
+import random
 from dataclasses import dataclass, field
-from uuid import uuid4
+from typing import Any
 
-LIEUX_PUBLICS = ["Marché", "École", "Atelier", "Dispensaire", "Puits"]
+from simulation.core.etat_agent import (
+    EtatAgent,
+    EtatSante,
+    Phenotype,
+    ProfilInfection,
+)
+from simulation.core.horloge import SimTime
+from simulation.agents.router import (
+    ContexteDecision,
+    MotifEscalade,
+    NiveauDecision,
+    RouteurDecision,
+)
+from simulation.agents.system1 import ActionS1, Systeme1
+from simulation.agents.system2 import DecisionS2, Systeme2
+from platform.kafka.sujets import SUJETS, nom_sujet
+from simulation.core.sobriete import CarbonTrackerRun, demarrer_metrics, get_metrics
+
 MAISON = "Maison"
-MEMOIRE_MAX = 30
+LIEUX_PUBLICS = ["Marché", "École", "Atelier", "Dispensaire", "Puits"]
 
-PROFILS = [
-    # seuil = pression nécessaire pour rester chez soi (1.0 = ne reste jamais chez soi par prudence)
-    dict(nom="Mara", role="soignante", quartier="haut", confiance=0.9, croyance_puits=0.2,
-         croyance_contact=0.8, seuil=1.0, habituels=["Dispensaire", "Marché"]),
-    dict(nom="Tomas", role="commerçant", quartier="bas", confiance=0.5, croyance_puits=0.5,
-         croyance_contact=0.3, seuil=0.8, habituels=["Marché", "Puits"]),
-    dict(nom="Ilse", role="parent", quartier="bas", confiance=0.6, croyance_puits=0.7,
-         croyance_contact=0.5, seuil=0.3, habituels=["École", "Marché", "Puits"]),
-    dict(nom="Bram", role="sceptique", quartier="bas", confiance=0.2, croyance_puits=0.3,
-         croyance_contact=0.1, seuil=0.9, habituels=["Atelier", "Marché", "Puits"]),
-    dict(nom="Noa", role="personne âgée", quartier="haut", confiance=0.8, croyance_puits=0.4,
-         croyance_contact=0.6, seuil=0.2, habituels=["Marché", "Dispensaire", "Puits"]),
-]
+# Coordonnées statiques des lieux (pour règles physiques de proximité)
+LIEUX_POSITIONS = {
+    "Marché": (0, 0, "centre"),
+    "École": (-40, 0, "centre"),
+    "Atelier": (40, 0, "centre"),
+    "Dispensaire": (0, 60, "peripherie"),
+    "Puits": (0, -60, "peripherie"),
+    "Maison": None,  # chaque agent a sa propre maison
+}
+
+# Portée de perception physique (mètres) — identique pour tous les agents
+PORTEE_PHYSIQUE = 50
 
 
 @dataclass
 class Habitant:
+    id: str
     nom: str
     role: str
     quartier: str
-    confiance: float          # confiance envers le dispensaire (0 à 1)
-    croyance_puits: float     # croit que le puits est la source (0 à 1)
-    croyance_contact: float   # croit à la transmission par contacts (0 à 1)
+    confiance: float  # envers le dispensaire (0-1)
+    croyance_puits: float
+    croyance_contact: float
+    croyance_invente: float
     seuil: float
-    habituels: list
-    etat: str = "S"           # S = sain, I = infecté, R = guéri
+    habituels: list[str]
+    budget_appels_s2: int  # appels S2 par jour simulé
+    model_tier: str  # "1B" ou "7B"
+
+    # État dynamique
+    etat: EtatAgent = field(default_factory=EtatAgent)
+    position: tuple[float, float] = (0.0, 0.0)
+    zone: str = "centre"
     lieu: str = MAISON
-    memoire: list = field(default_factory=list)
-    decision: dict = field(default_factory=dict)
-    nouveaux: list = field(default_factory=list)
+    memoire: list[dict] = field(default_factory=list)
+    historique_decisions: list[dict] = field(default_factory=list)
 
-    id: str = ""
-    risque_percu: float = 0.0
-    historique_decisions: list = field(default_factory=list)
-    archives: list = field(default_factory=list)
-    duree_infection: int = 0  # tours exposes a la guerison ; conserve apres guerison
+    # Composants IA
+    system1: Systeme1 | None = None
+    system2: Systeme2 | None = None
+    routeur: RouteurDecision | None = None
 
-    def __post_init__(self):
-        if not self.id:
-            self.id = uuid4().hex
+    def portee(self) -> float:
+        return PORTEE_PHYSIQUE
 
-    def se_souvenir(self, tour, genre, detail, importance):
-        self.memoire.append({"tour": tour, "genre": genre, "detail": detail, "importance": importance})
-        self.archives.append(dict(self.memoire[-1]))
-        if importance >= 2:
-            self.nouveaux.append(self.memoire[-1])
-        if len(self.memoire) > MEMOIRE_MAX:
-            # on oublie d'abord le moins important, et à égalité le plus ancien
-            oubli = min(self.memoire, key=lambda m: (m["importance"], m["tour"]))
-            self.memoire.remove(oubli)
+    def croyance_dominante(self) -> str:
+        """Retourne la croyance dominante : contacts, puits ou inventé."""
+        valeurs = {
+            "contacts": self.croyance_contact,
+            "puits": self.croyance_puits,
+            "inventé": self.croyance_invente,
+        }
+        return max(valeurs, key=valeurs.get)
 
-    def retrouver_souvenirs(self, question, tour, limite=4):
-        """Recherche locale dans les archives ; seules quelques entrées vont au prompt."""
-        termes = {m for m in re.findall(r"\w+", question.casefold()) if len(m) > 3}
-        accessibles = [m for m in self.archives if m["tour"] <= tour]
-        def score(m):
-            mots = set(re.findall(r"\w+", m["detail"].casefold()))
-            return (len(termes & mots), m["importance"], m["tour"])
-        return sorted(sorted(accessibles, key=score, reverse=True)[:limite], key=lambda m: m["tour"])
+    def peut_voir(self, autre: "Habitant") -> bool:
+        """Règle physique : un agent ne voit que dans son rayon de perception."""
+        if self.position == (0.0, 0.0) and autre.position == (0.0, 0.0):
+            return True  # non initialisé, on autorise
+        dx = self.position[0] - autre.position[0]
+        dy = self.position[1] - autre.position[1]
+        distance = math.hypot(dx, dy)
+        return distance <= self.portee()
 
 
-class MondeAgents:
-    """Moteur commun. profils=None conserve les cinq profils historiques.
+def creer_habitant(
+    identifiant: str,
+    nom: str,
+    role: str,
+    quartier: str,
+    confiance: float,
+    croyance_puits: float,
+    croyance_contact: float,
+    croyance_invente: float,
+    seuil: float,
+    habituels: list[str],
+    budget_appels_s2: int = 5,
+    model_tier: str = "1B",
+    position: tuple[float, float] = (0.0, 0.0),
+    zone: str = "centre",
+    llm_client=None,
+) -> Habitant:
+    h = Habitant(
+        id=identifiant,
+        nom=nom,
+        role=role,
+        quartier=quartier,
+        confiance=confiance,
+        croyance_puits=croyance_puits,
+        croyance_contact=croyance_contact,
+        croyance_invente=croyance_invente,
+        seuil=seuil,
+        habituels=list(habituels),
+        budget_appels_s2=budget_appels_s2,
+        model_tier=model_tier,
+        position=position,
+        zone=zone,
+    )
+    # Assignation des composants IA selon le tier
+    modele_s1 = "qwen2.5:1.5b-instruct"
+    modele_s2 = "qwen2.5:7b-instruct"
+    h.system1 = Systeme1(modele=modele_s1, llm_client=llm_client)
+    h.system2 = Systeme2(modele=modele_s2, llm_client=llm_client)
+    h.routeur = RouteurDecision()
+    return h
 
-    infectes_initiaux accepte un nombre tiré sans remise (un par défaut)
-    ou une liste de noms distincts. Une liste vide ne crée aucun infecté.
-    Les ID explicites sont conservés ; sinon ils sont attribués dans l'ordre
-    des profils, indépendamment des noms et du générateur sanitaire.
-    """
-    def __init__(self, beta=0.5, gamma=0.1, graine=42, delai_bulletin=2, avec_comportement=True,
-                 profils=None, infectes_initiaux=1):
-        for nom, valeur in (("beta", beta), ("gamma", gamma)):
-            if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not math.isfinite(valeur) or not 0 <= valeur <= 1:
-                raise ValueError(f"{nom} doit etre une probabilite finie entre 0 et 1")
-        if type(delai_bulletin) is not int or delai_bulletin < 0:
-            raise ValueError("delai_bulletin doit etre un entier positif ou nul")
+
+class Monde:
+    """Moteur de simulation principal."""
+
+    def __init__(
+        self,
+        habitants: list[Habitant],
+        beta: float = 0.15,
+        gamma: float = 0.1,
+        graine: int = 42,
+        delai_bulletin: int = 2,
+        infectes_initiaux: list[str] | None = None,
+    ):
         self.rng = random.Random(graine)
         self.beta = beta
         self.gamma = gamma
-        self.delai_bulletin = delai_bulletin          # le dispensaire publie avec du retard
-        self.avec_comportement = avec_comportement
+        self.delai_bulletin = delai_bulletin
         self.tour = 0
-        profils = list(PROFILS if profils is None else profils)
-        if not profils:
-            raise ValueError("Il faut au moins un profil")
-        ids_reserves = {p["id"] for p in profils if p.get("id")}
-        self.habitants = []
-        prochain_id = 1
-        for p in profils:
-            identifiant = p.get("id")
-            if not identifiant:
-                while f"habitant-{prochain_id}" in ids_reserves:
-                    prochain_id += 1
-                identifiant = f"habitant-{prochain_id}"
-                ids_reserves.add(identifiant)
-                prochain_id += 1
-            self.habitants.append(Habitant(**dict(p, id=identifiant,
-                                                 habituels=list(p["habituels"]))))
-        if len({h.id for h in self.habitants}) != len(self.habitants) or len({h.nom for h in self.habitants}) != len(self.habitants):
-            raise ValueError("Les identifiants et noms doivent etre uniques")
-        for h in self.habitants:
-            if not h.habituels or h.etat not in "SIR" or len(h.etat) != 1:
-                raise ValueError("Profil : lieux habituels non vides et etat S, I ou R requis")
-            for attr in ("confiance", "croyance_puits", "croyance_contact", "seuil"):
-                v = getattr(h, attr)
-                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1:
-                    raise ValueError(f"Profil : {attr} doit etre entre 0 et 1")
-        if isinstance(infectes_initiaux, list):
-            if any(not isinstance(nom, str) for nom in infectes_initiaux):
-                raise ValueError("Les noms des infectés initiaux doivent être des chaînes")
-            if len(set(infectes_initiaux)) != len(infectes_initiaux):
-                raise ValueError("Les noms des infectés initiaux doivent être distincts")
-            inconnus = set(infectes_initiaux) - {h.nom for h in self.habitants}
-            if inconnus:
-                raise ValueError(f"Noms d'infectés initiaux inconnus : {', '.join(sorted(inconnus))}")
-            selection = [h for h in self.habitants if h.nom in infectes_initiaux]
-        elif type(infectes_initiaux) is int and 0 <= infectes_initiaux <= len(self.habitants):
-            selection = [self.rng.choice(self.habitants)] if infectes_initiaux == 1 else self.rng.sample(self.habitants, infectes_initiaux)
-        else:
-            raise ValueError("infectes_initiaux doit être un entier entre 0 et la population ou une liste de noms")
-        for h in self.habitants:
-            h.etat, h.duree_infection = "S", 0
-        # Conserver le tirage historique dans le cas par defaut.
-        for h in selection:
-            h.etat = "I"
-        self.historique_infectes = [len(selection)]
+        self.sim_time_str = "J0 · 00:00"
+        self.habitants = {h.id: h for h in habitants}
+        self.ordre_habitants = [h.id for h in habitants]
+        self.historique_infectes: list[int] = []
         self.dernier_bulletin = 0
+        self.lieux_fermes: set[str] = set()
+        self.evenements: list[dict] = []
+        self.stats = {
+            "appels_s1": 0,
+            "appels_s2": 0,
+            "replis_s2": 0,
+            "tokens_entree": 0,
+            "tokens_sortie": 0,
+        }
 
-    def compter(self):
-        return {e: sum(1 for h in self.habitants if h.etat == e) for e in "SIR"}
+        # Initialisation états
+        for h in self.habitants.values():
+            h.etat = EtatAgent(etat=EtatSante.SAIN)
 
-    def evenements_init(self):
-        return [{"tour": 0, "habitant": h.nom, "type": "init", "lieu": h.lieu, "etat": h.etat,
-                 "role": h.role, "quartier": h.quartier, "id": h.id} for h in self.habitants]
+        if infectes_initiaux:
+            selection = [h for h in self.habitants.values() if h.nom in infectes_initiaux]
+        else:
+            selection = [self.rng.choice(list(self.habitants.values()))] if self.habitants else []
 
-    def bulletin(self):
-        i = self.tour - self.delai_bulletin
-        return self.historique_infectes[i] if i >= 0 else 0
+        for h in selection:
+            self.infecter_agent(h, graine)
 
-    def _changer(self, evts, T, h, cible, nouvelle):
-        attr = "croyance_" + cible
-        ancienne = getattr(h, attr)
-        nouvelle = max(0.0, min(1.0, nouvelle))
-        if nouvelle != ancienne:
-            setattr(h, attr, nouvelle)
-            evts.append({"tour": T, "habitant": h.nom, "type": "croyance",
-                         "cible": cible, "valeur": nouvelle})
+        self.historique_infectes = [len(selection)]
 
-    def _decider(self, h, risque, a_vu_malade):
-        h.risque_percu = min(1.0, h.confiance * h.croyance_contact * risque + (0.4 if a_vu_malade else 0.0))
-        lieux = list(h.habituels)
-        if not self.avec_comportement:
-            return self.rng.choice(lieux), "R0_habitude", "va dans un de ses lieux habituels"
-        if h.etat == "I" and self.rng.random() < 0.6:
-            return MAISON, "R1_malade", "symptômes : reste à la maison"
-        pression = h.risque_percu
-        if pression > h.seuil:
-            return MAISON, "R2_prudence", f"pression {pression:.2f} > seuil {h.seuil:.2f}"
-        if h.croyance_puits > 0.5 and "Puits" in lieux and len(lieux) > 1:
-            lieux.remove("Puits")
-            return self.rng.choice(lieux), "R3_evite_puits", f"croit le puits contaminé ({h.croyance_puits:.2f})"
-        return self.rng.choice(lieux), "R0_habitude", "va dans un de ses lieux habituels"
+    def _sim_time(self) -> str:
+        return self.sim_time_str
 
-    def _contacts(self, T, evts):
-        """Une arete par paire co-presente, hors maisons (foyers distincts)."""
+    def _avancer_horloge(self) -> None:
+        """Avance l'horloge simulée de 30 minutes par tour."""
+        st = SimTime.parse(self.sim_time_str)
+        total = st.to_minutes() + 30
+        self.sim_time_str = str(SimTime.from_minutes(total))
+        self.tour += 1
+
+    def infecter_agent(self, h: Habitant, graine: int) -> None:
+        """Infecte un agent avec un phénotype tiré à la graine fixe."""
+        rng_infection = random.Random(graine + hash(h.id) % 10000)
+        phenotype = rng_infection.choice(list(Phenotype))
+        incubation = rng_infection.randint(2, 5)
+        infectiosite = rng_infection.randint(3, 7)
+        delai_det = rng_injection = rng_infection.randint(1, 3)
+        h.etat.infection(
+            phenotype=phenotype,
+            incubation_tours=incubation,
+            infectiosite_tours=infectiosite,
+            delai_detection_tours=delai_det,
+            graine=graine,
+        )
+
+    def evts_init(self) -> list[dict]:
+        evts = []
+        for h in self.habitants.values():
+            evts.append({
+                "tour": 0,
+                "habitant": h.nom,
+                "agent_id": h.id,
+                "type": "init",
+                "lieu": h.lieu,
+                "etat": h.etat.etat.value,
+                "role": h.role,
+                "quartier": h.quartier,
+                "position": list(h.position),
+                "zone": h.zone,
+                "sim_time": self._sim_time(),
+            })
+        return evts
+
+    def _decisions(self, T: int, evts: list[dict], risque: float) -> None:
+        """Phase de décision : chaque agent choisit son prochain lieu."""
+        for h_id in self.ordre_habitants:
+            h = self.habitants[h_id]
+            if h.etat.etat == EtatSante.DETECTE_ISOLE and h.etat.est_grave():
+                # Agent grave : retiré, pas de décision
+                continue
+            if h.etat.etat == EtatSante.DETECTE_ISOLE:
+                choix = MAISON
+                regle = "R_isolement"
+                detail = "détecté, isolement"
+            else:
+                choix, regle, detail = self._decider_agent(h, T, risque)
+            h.decision = {
+                "tour": T,
+                "choix": choix,
+                "regle": regle,
+                "detail": detail,
+                "risque_percu": h.etat.etat.value,
+                "niveau_ia": "S1" if regle.startswith("R") else "S2",
+            }
+            h.historique_decisions.append(dict(h.decision))
+            evts.append({
+                "tour": T,
+                "habitant": h.nom,
+                "agent_id": h.id,
+                "type": "decision",
+                "choix": choix,
+                "regle": regle,
+                "detail": detail,
+                "sim_time": self._sim_time(),
+            })
+            if choix != h.lieu:
+                evts.append({
+                    "tour": T,
+                    "habitant": h.nom,
+                    "agent_id": h.id,
+                    "type": "deplacement",
+                    "de": h.lieu,
+                    "vers": choix,
+                    "sim_time": self._sim_time(),
+                })
+                h.lieu = choix
+                # Mise à jour position selon le nouveau lieu
+                pos = LIEUX_POSITIONS.get(choix)
+                if pos:
+                    h.position = (pos[0], pos[1])
+                    h.zone = pos[2]
+
+    def _decider_agent(self, h: Habitant, T: int, risque: float) -> tuple[str, str, str]:
+        """Décision d'un agent via le routeur double-processus."""
+        # Contexte pour le routeur
+        perception = ""
+        for autre_id, autre in self.habitants.items():
+            if autre_id == h.id:
+                continue
+            if autre.etat.etat in (EtatSante.INFECTIEUX_SYMPTOMATIQUE, EtatSante.INFECTIEUX_ASYMPTOMATIQUE):
+                if h.peut_voir(autre):
+                    perception = f"{autre.nom} semble malade à {autre.lieu}"
+                    break
+
+        bulletin = None
+        if self.dernier_bulletin > 0:
+            bulletin = f"{self.dernier_bulletin} cas déclarés"
+
+        ctx = ContexteDecision(
+            agent_id=h.id,
+            role=h.role,
+            sim_time=self._sim_time(),
+            position={"x": h.position[0], "y": h.position[1], "zone": h.zone},
+            perception=perception,
+            bulletin_dispensaire=bulletin,
+            confiance_dispensaire=h.confiance,
+            budget_s2_restant=h.budget_appels_s2,
+            etat_sante=h.etat.etat.value,
+            plan_actuel=f"aller à {h.lieu}",
+        )
+
+        sortie = h.routeur.evaluer(ctx) if h.routeur else None
+
+        if sortie and sortie.niveau == NiveauDecision.S2 and h.system2:
+            # Délibératif S2
+            options = list(h.habituels) + [MAISON]
+            lieux_ouverts = [l for l in options if l not in self.lieux_fermes]
+            if not lieux_ouverts:
+                lieux_ouverts = [MAISON]
+            dec = h.system2.decidor(
+                contexte=f"Role: {h.role}, Etat: {h.etat.etat.value}, Phénotype: {h.etat.phenotype.value if h.etat.phenotype else 'aucun'}",
+                question=f"Où aller au tour {T} ? Risque perçu : {risque:.2f}. {perception}",
+                options=lieux_ouverts,
+            )
+            if dec:
+                self.stats["appels_s2"] += 1
+                self.stats["tokens_entree"] += dec.metadonnees.get("tokens_entree", 0) if dec.metadonnees else 0
+                self.stats["tokens_sortie"] += dec.metadonnees.get("tokens_sortie", 0) if dec.metadonnees else 0
+                h.budget_appels_s2 = h.routeur.consommer_budget(h.budget_appels_s2) if h.routeur else h.budget_appels_s2
+                return dec.choix, "S2_delibere", dec.raison
+            # Fallback si S2 échoue
+            self.stats["replis_s2"] += 1
+
+        # S1 réflexe
+        self.stats["appels_s1"] += 1
+        if h.system1:
+            action = h.system1.action_par_defaut(h.role, h.lieu, h.habituels)
+            return action.cible, "S1_reflexe", action.raison
+        # Par défaut sans IA
+        lieux = [l for l in h.habituels if l not in self.lieux_fermes] or [MAISON]
+        return self.rng.choice(lieux), "S1_defaut", "déplacement par défaut"
+
+    def _contacts(self, T: int, evts: list[dict]) -> list[dict]:
+        """Détecte les co-présences dans les lieux publics (règle physique : même lieu)."""
         contacts = []
-        for a, b in combinations(self.habitants, 2):
-            if a.lieu == b.lieu and a.lieu != MAISON:
-                contact = {"tour": T, "type": "contact", "habitant": a.nom,
-                           "avec": b.nom, "ids": [a.id, b.id], "lieu": a.lieu}
-                contacts.append(contact)
+        par_lieu: dict[str, list[Habitant]] = {}
+        for h in self.habitants.values():
+            if h.lieu != MAISON and h.lieu not in self.lieux_fermes:
+                par_lieu.setdefault(h.lieu, []).append(h)
+
+        for lieu, groupe in par_lieu.items():
+            for i, a in enumerate(groupe):
+                for b in groupe[i + 1:]:
+                    # Règle physique : pas de téléportation, même lieu requis
+                    contact = {
+                        "tour": T,
+                        "type": "contact",
+                        "habitant": a.nom,
+                        "agent_id": a.id,
+                        "avec": b.nom,
+                        "avec_id": b.id,
+                        "lieu": lieu,
+                        "sim_time": self._sim_time(),
+                    }
+                    contacts.append(contact)
         evts.extend(contacts)
         return contacts
 
-    def _sante(self, T, evts):
-        """Transmission sur les contacts initiaux ; guerison geometrique inchangee.
-
-        Un nouvel infecte commence a zero ; chaque tour suivant passe infecte
-        ajoute un tour, y compris le tour de guerison. Pas de cascade sanitaire.
-        """
+    def _sante(self, T: int, evts: list[dict]) -> None:
+        """Transmission + progression des états (S→E→Ia/Is→D→R)."""
         contacts = self._contacts(T, evts)
-        par_id = {h.id: h for h in self.habitants}
-        sources = {}
+        par_id = {h.id: h for h in self.habitants.values()}
+        sources: dict[str, list[Habitant]] = {}
+
         for contact in contacts:
-            a, b = (par_id[i] for i in contact["ids"])
+            a = par_id[contact["agent_id"]]
+            b = par_id[contact["avec_id"]]
             for cible, source in ((a, b), (b, a)):
-                if cible.etat == "S" and source.etat == "I":
+                if cible.etat.etat == EtatSante.SAIN and source.etat.peut_contaminer():
                     sources.setdefault(cible.id, []).append(source)
-        nouveaux = []
-        for h in self.habitants:
-            exposes = sources.get(h.id, [])
-            if exposes:
+
+        nouveaux_infectes: list[tuple[Habitant, Habitant]] = []
+        for h in self.habitants.values():
+            exposés = sources.get(h.id, [])
+            if exposés:
                 tirage = self.rng.random()
-                if tirage < 1 - (1 - self.beta) ** len(exposes):
-                    # Partition du meme tirage en premiers contacts reussis :
-                    # aucune consommation aleatoire supplementaire pour la trace.
+                if tirage < 1 - (1 - self.beta) ** len(exposés):
                     cumul = 0.0
-                    for i, source in enumerate(exposes):
-                        cumul += self.beta * (1 - self.beta) ** i
+                    for source in exposés:
+                        cumul += self.beta * (1 - self.beta) ** exposés.index(source)
                         if tirage < cumul:
                             break
-                    nouveaux.append((h, source))
-        for h in self.habitants:
-            if h.etat == "I":
-                h.duree_infection += 1
-                if self.rng.random() < self.gamma:
-                    h.etat = "R"
-                    evts.append({"tour": T, "habitant": h.nom, "type": "guerison",
-                                 "lieu": h.lieu, "duree_infection": h.duree_infection})
-        for h, source in nouveaux:
-            h.etat, h.duree_infection = "I", 0
-            candidats = sources[h.id]
-            evts.append({"tour": T, "habitant": h.nom, "type": "contamination", "lieu": h.lieu,
-                         "source": source.nom, "source_id": source.id,
-                         "sources_contact": [x.id for x in candidats]})
+                    nouveaux_infectes.append((h, source))
 
-    def avancer(self):
-        T = self.tour + 1
-        evts = []
-        bulletin = self.bulletin()
-        risque = min(1.0, 2.0 * bulletin / len(self.habitants))
-        bulletin_nouveau = bulletin != self.dernier_bulletin
+        # Progression des états existants
+        for h in self.habitants.values():
+            if h.etat.etat != EtatSante.SAIN:
+                ancien = h.etat.etat
+                nouvel, changement = h.etat.avancer_tour(self.rng)
+                if changement:
+                    evts.append({
+                        "tour": T,
+                        "habitant": h.nom,
+                        "agent_id": h.id,
+                        "type": "agent.health.changed",
+                        "previous_state": ancien.value,
+                        "new_state": nouvel.value,
+                        "phenotype": h.etat.phenotype.value if h.etat.phenotype else None,
+                        "visible": h.etat.est_visible(),
+                        "detectable_by_dispensary": h.etat.profil.est_detectable_par_dispensaire() if h.etat.profil else False,
+                        "sim_time": self._sim_time(),
+                    })
+
+                    # Événement symptôme si passage symptomatique
+                    if nouvel == EtatSante.INFECTIEUX_SYMPTOMATIQUE and h.etat.phenotype:
+                        evts.append({
+                            "tour": T,
+                            "habitant": h.nom,
+                            "agent_id": h.id,
+                            "type": "agent.symptom.changed",
+                            "previous_state": ancien.value,
+                            "new_state": nouvel.value,
+                            "symptome": h.etat.phenotype.value,
+                            "visible": h.etat.est_visible(),
+                            "detectable_by_dispensary": h.etat.profil.est_detectable_par_dispensaire() if h.etat.profil else False,
+                            "sim_time": self._sim_time(),
+                        })
+
+                    # Détection dispensaire
+                    if h.etat.peut_etre_detecte() and not h.etat.detecte:
+                        h.etat.detecte = True
+                        h.etat.isole = True
+                        evts.append({
+                            "tour": T,
+                            "habitant": h.nom,
+                            "agent_id": h.id,
+                            "type": "agent.health.changed",
+                            "previous_state": nouvel.value,
+                            "new_state": EtatSante.DETECTE_ISOLE.value,
+                            "phenotype": h.etat.phenotype.value if h.etat.phenotype else None,
+                            "visible": True,
+                            "detectable_by_dispensary": True,
+                            "sim_time": self._sim_time(),
+                        })
+
+        # Nouvelles infections
+        for h, source in nouveaux_infectes:
+            self.infecter_agent(h, self.rng.randint(0, 100000))
+            h.etat.etat = EtatSante.INFECTIEUX_ASYMPTOMATIQUE
+            # Phénotype déjà tiré dans infecter_agent, on force Ia
+            h.etat.phenotype = Phenotype.ASYMPTOMATIQUE  # sera corrigé par infection() si besoin
+            # Re-tirer le phénotype correctement
+            # (l'infection ci-dessus a déjà tiré un phénotype, on garde l'état Ia)
+            evts.append({
+                "tour": T,
+                "habitant": h.nom,
+                "agent_id": h.id,
+                "type": "contact.transmission",
+                "source": source.nom,
+                "source_id": source.id,
+                "lieu": h.lieu,
+                "sim_time": self._sim_time(),
+            })
+
+        # Guérisons déjà gérées dans avancer_tour
+        for h in self.habitants.values():
+            if h.etat.etat == EtatSante.GUERI:
+                pass  # déjà émis par avancer_tour
+
+    def _information_officielle(self, T: int, evts: list[dict]) -> None:
+        """Bulletin du dispensaire avec retard."""
+        bulletin = self._bulletin()
+        nouveau = bulletin != self.dernier_bulletin
         self.dernier_bulletin = bulletin
 
-        # 1. Le bulletin du dispensaire renforce la croyance « contacts », selon la confiance
-        if self.avec_comportement and bulletin > 0:
-            for h in self.habitants:
-                self._changer(evts, T, h, "contact",
-                              h.croyance_contact + 0.1 * h.confiance * (1 - h.croyance_contact))
-                if bulletin_nouveau:
-                    h.se_souvenir(T, "bulletin", f"le dispensaire déclare {bulletin} cas", 2)
+        if bulletin > 0:
+            evts.append({
+                "tour": T,
+                "habitant": "Dispensaire",
+                "agent_id": "dispensaire",
+                "type": "dispensary.bulletin",
+                "cas": bulletin,
+                "date_observation": max(0, self.tour - self.delai_bulletin),
+                "sim_time": self._sim_time(),
+            })
+            for h in self.habitants.values():
+                # Le bulletin renforce la croyance "contacts" selon la confiance
+                mouvement = 0.1 * h.confiance * (1 - h.croyance_contact)
+                h.croyance_contact = min(1.0, h.croyance_contact + mouvement)
+                if nouveau:
+                    h.se_souvenir = getattr(h, 'se_souvenir', lambda *a, **k: None)
+                    h.memoire.append({
+                        "tour": T,
+                        "genre": "bulletin",
+                        "detail": f"le dispensaire déclare {bulletin} cas",
+                        "importance": 2,
+                    })
+                    evts.append({
+                        "tour": T,
+                        "habitant": h.nom,
+                        "agent_id": h.id,
+                        "type": "agent.belief.changed",
+                        "cible": "contacts",
+                        "valeur": h.croyance_contact,
+                        "sim_time": self._sim_time(),
+                    })
 
-        # 2. Décisions (agents à règles) et déplacements
-        for h in self.habitants:
-            a_vu = any(m["genre"] == "vu_malade" and m["tour"] >= self.tour - 1 for m in h.memoire)
-            h.risque_percu = min(1.0, h.confiance * h.croyance_contact * risque + (0.4 if a_vu else 0.0))
-            choix, regle, detail = self._decider(h, risque, a_vu)
-            h.decision = {"tour": T, "choix": choix, "regle": regle, "detail": detail,
-                          "risque_percu": h.risque_percu}
-            h.historique_decisions.append(dict(h.decision))
-            evts.append({"tour": T, "habitant": h.nom, "type": "decision",
-                         "choix": choix, "regle": regle, "detail": detail})
-            if choix != h.lieu:
-                evts.append({"tour": T, "habitant": h.nom, "type": "deplacement", "de": h.lieu, "vers": choix})
-                h.lieu = choix
+    def _bulletin(self) -> int:
+        i = self.tour - self.delai_bulletin
+        return self.historique_infectes[i] if i >= 0 and i < len(self.historique_infectes) else 0
 
-        # 3. Rencontres dans les lieux publics : observations et rumeur du puits
-        presents = {}
-        for h in self.habitants:
-            if h.lieu != MAISON:
-                presents.setdefault(h.lieu, []).append(h)
-        croyances = {h.id: h.croyance_puits for h in self.habitants}
-        for lieu, groupe in presents.items():
-            for h in groupe:
-                autres = [x for x in groupe if x is not h]
-                if not autres:
-                    continue
-                malade = next((x for x in autres if x.etat == "I"), None)
-                if malade:
-                    h.se_souvenir(T, "vu_malade", f"{malade.nom} semble malade ({lieu})", 2)
-                if self.avec_comportement:
-                    parleur = self.rng.choice(autres)
-                    avant = h.croyance_puits
-                    nouvelle = h.croyance_puits + 0.3 * (croyances[parleur.id] - h.croyance_puits) * (1 - 0.5 * h.confiance)
-                    self._changer(evts, T, h, "puits", nouvelle)
-                    h.se_souvenir(T, "conversation", f"a parlé avec {parleur.nom} ({lieu})", 1)
-                    evts.append({"tour": T, "habitant": h.nom, "type": "conversation", "avec": parleur.nom,
-                                 "lieu": lieu, "sujet": "puits", "avant": round(avant, 2),
-                                 "apres": round(h.croyance_puits, 2)})
+    def _calculer_indicateurs(self, T: int, evts: list[dict]) -> None:
+        """Calcule A(t), H(t), E(t) et confiance dispensaire."""
+        total = len(self.habitants)
+        if total == 0:
+            return
 
-        # 4. Santé : contamination dans les lieux publics seulement, puis guérisons
+        croyances = {"contacts": 0, "puits": 0, "inventé": 0}
+        confiance_somme = 0.0
+        for h in self.habitants.values():
+            dom = h.croyance_dominante()
+            croyances[dom] += 1
+            confiance_somme += h.confiance
+
+        proportions = {k: v / total for k, v in croyances.items()}
+        # Entropie H(t)
+        H = 0.0
+        import math as _m
+        for p in proportions.values():
+            if p > 0:
+                H -= p * _m.log(p)
+        K = 3
+        E = 1.0 - H / _m.log(K) if K > 1 else 0.0
+        confiance_moyenne = confiance_somme / total
+
+        evts.append({
+            "tour": T,
+            "habitant": "Monde",
+            "agent_id": "monde",
+            "type": "indicator.emergence",
+            "A_contacts": proportions["contacts"],
+            "A_puits": proportions["puits"],
+            "A_invente": proportions["inventé"],
+            "H": H,
+            "E": E,
+            "sim_time": self._sim_time(),
+        })
+        evts.append({
+            "tour": T,
+            "habitant": "Monde",
+            "agent_id": "monde",
+            "type": "indicator.confiance_dispensaire",
+            "valeur": confiance_moyenne,
+            "sim_time": self._sim_time(),
+        })
+
+    def compter(self) -> dict[str, int]:
+        return {e.value: sum(1 for h in self.habitants.values() if h.etat.etat == e) for e in EtatSante}
+
+    def avancer(self) -> list[dict]:
+        """Avance d'un tour de simulation. Retourne les événements produits."""
+        self._avancer_horloge()
+        T = self.tour
+        evts = []
+
+        # 1. Information officielle (bulletin dispensaire)
+        self._information_officielle(T, evts)
+
+        # 2. Décisions et déplacements
+        risque = min(1.0, 2.0 * self._bulletin() / max(1, len(self.habitants)))
+        self._decisions(T, evts, risque)
+
+        # 3. Santé : transmission + progression états
         self._sante(T, evts)
 
-        for h in self.habitants:
-            for m in h.nouveaux:
-                evts.append({"tour": T, "habitant": h.nom, "type": "souvenir", "genre": m["genre"], "detail": m["detail"]})
-            h.nouveaux.clear()
-        self.tour = T
-        self.historique_infectes.append(self.compter()["I"])
+        # 4. Indicateurs d'émergence
+        self._calculer_indicateurs(T, evts)
+
+        self.historique_infectes.append(self.compter()[EtatSante.INFECTIEUX_ASYMPTOMATIQUE] +
+                                        self.compter()[EtatSante.INFECTIEUX_SYMPTOMATIQUE])
+        self.evenements.extend(evts)
         return evts
