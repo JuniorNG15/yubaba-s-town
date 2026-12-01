@@ -239,7 +239,7 @@ func actualiser_interface() -> void:
 		for id in habitant_ids:
 			choix_habitant.add_item(habitants[id].nom)
 	var i := habitant_ids.find(selection)
-	if is_instance_valid(choix_habitant):
+	if is_instance_valid(choix_habitant) and choix_habitant.get_item_count() > 0:
 		choix_habitant.select(i+1)
 
 

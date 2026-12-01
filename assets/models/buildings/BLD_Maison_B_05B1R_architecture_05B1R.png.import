@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfddr2c461as1"
-path="res://.godot/imported/BLD_Maison_B_05B1R_architecture_05B1R.png-4884e3b8540540b7439878a7c77795df.ctex"
+path.s3tc="res://.godot/imported/BLD_Maison_B_05B1R_architecture_05B1R.png-4884e3b8540540b7439878a7c77795df.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e384cb02c6f6a1f19f15b5e4cca20aa6"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/buildings/BLD_Maison_B_05B1R_architecture_05B1R.png"
-dest_files=["res://.godot/imported/BLD_Maison_B_05B1R_architecture_05B1R.png-4884e3b8540540b7439878a7c77795df.ctex"]
+dest_files=["res://.godot/imported/BLD_Maison_B_05B1R_architecture_05B1R.png-4884e3b8540540b7439878a7c77795df.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

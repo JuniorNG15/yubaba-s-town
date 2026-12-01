@@ -1,13 +1,49 @@
 # Reprise du travail — yubaba's-town
 
-## Modèles, routeur Laya et routage HTTP — 1er décembre 2026
+## Modèles, routeur Laya et écran de démarrage — 1er décembre 2026
 
 - Modèles alignés sur l'architecture de base : retrait du 1B ; choix par habitant limités à `regles`, `qwen2.5:0.5b-instruct` (0,5B) et `qwen2.5:7b-instruct` (7B). `backend/affectations.py`, `backend/llm.py`, `backend/monde.py`, `simulation/agents/system1.py`, `tools/valider_mvp_direct.py`, README et tests suivent. Les documents archivés restent intacts.
-- Le routeur décisionnel est **Laya** (et non LLaMA). `tableau_bord.gd` expose « Modèle 0,5B (tous) », « Modèle 7B (tous) » et l'architecture « Modèle unique pour tous / Routeur Laya (indépendants) ». La carte et les métriques visuelles sont inchangées.
-- `backend/monde.py` route réellement via le service Laya : `creer_habitant(..., laya_url=...)` construit `RouteurDecision` sur `LAYA_URL` (défaut `http://localhost:8081/decider`). Chaque décision porte `routeur_source` (`laya`/`heuristique`) et `p_escalade` ; le bilan expose `appels_laya` et `replis_laya`. Vérifié : avec Laya actif, `routeur_source=laya` ; sans Laya, repli enregistré.
-- `serveur.py` accepte les clés `archi` (`unique`/`routeur`) et `laya_url`. Vérifications : `python -m tests.backend` (6/6), fonctions de `test_monde` (7), `test_router` (5) et `test_laya_client` (2) au vert.
-- Nouvel onglet **« Démarrage »** (premier onglet) dans `tableau_bord.gd` : village prédéfini (Mara, Tomas, Ilse, Bram, Noa, Oren, Silan avec rôle, quartier, lieux, confiance, Oren/Silan infectés au départ) ; paramètres maladie éditables (`beta` 0,25, `gamma` 0,1, `delai_bulletin` 2, `politique` `marche2`) ; métriques backend visibles (S/I/R + accord, exactitude, contexte commun, rumeur, confiance, comportement, contagion, cumul, appels IA), réactualisées à chaque `recevoir()`.
-- `configuration()` envoie désormais `beta`, `gamma`, `delai_bulletin` et `politique` ; ces clés étaient déjà validées par `serveur.py`. `test_tableau_bord.gd` mis à jour (4 onglets + contrôles du village et des paramètres). Vérifié : `godot --headless --path . --script test_tableau_bord.gd` → `echecs=0` ; `python3 -m tests.backend` → 6/6.
+- Le routeur décisionnel est **Laya** (et non LLaMA). `tableau_bord.gd` expose « Modèle 0,5B (tous) », « Modèle 7B (tous) » et l'architecture « Modèle unique pour tous / Routeur Laya (indépendants) ».
+- `backend/monde.py` route via le service Laya : `creer_habitant(..., laya_url=...)` construit `RouteurDecision` sur `LAYA_URL` (défaut `http://localhost:8081/decider`). Chaque décision porte `routeur_source` (`laya`/`heuristique`) et `p_escalade` ; le bilan expose `appels_laya` et `replis_laya`. Vérifié : avec Laya actif, `routeur_source=laya` ; sans Laya, repli enregistré.
+- `serveur.py` accepte les clés `archi` (`unique`/`routeur`) et `laya_url`. Vérifications consignées : `python -m tests.backend` (6/6), fonctions de `test_monde` (7), `test_router` (5) et `test_laya_client` (2) au vert.
+- Nouvel onglet **« Démarrage »** dans `tableau_bord.gd` : village prédéfini, paramètres maladie (`beta`, `gamma`, `delai_bulletin`, `politique`) et métriques backend. `configuration()` transmet les paramètres maladie; le test Godot a été mis à jour pour les quatre onglets.
+- Le rapport [Écarts de l’écran de démarrage](docs/mvp/ECARTS_FRONT_BACKEND.md) a été rédigé avant l’intégration du commit distant `6c880db`; il doit être révisé pour décrire les contrôles et le routage désormais présents.
+
+## Incident Kafka — 1er décembre 2026
+
+- `backend/preparer_kafka.py` échouait car le broker Compose quittait avec
+  `Each listener must have a different port`: les listeners interne et hôte
+  étaient tous deux configurés sur 9092. Le conteneur observé,
+  `yubaba-s-town-kafka-1`, était arrêté (`Exited (1)`).
+- `docker-compose.yml` sépare maintenant le listener interne sur 29092 du
+  listener hôte sur 9092; les services conteneurisés utilisent `kafka:29092`.
+  Le conteneur n'a pas été redémarré pendant le diagnostic.
+- Pour appliquer la configuration puis recréer uniquement le service Kafka
+  (avec sa dépendance Zookeeper), exécuter depuis la racine :
+
+  ```powershell
+  docker compose up -d kafka
+  .\.venv\Scripts\python.exe -B backend/preparer_kafka.py
+  ```
+
+## Fenêtre Godot grise — 1er décembre 2026
+
+- Le lancement de `scenes/world/yubaba_mvp.tscn` affiche une fenêtre grise.
+  Les journaux indiquent des imports GLB absents sous `res://.godot/imported/`
+  et une classe GDScript non résolue.
+- Au diagnostic, les GLB sources et `scenes/world/yubaba_architecture_r.gd`
+  existaient, mais le dossier `.godot` était absent. Ouvrir le projet dans
+  l'éditeur Godot 4.7.2 et attendre la fin de l'importation des ressources,
+  puis relancer `lancer_mvp.ps1`.
+- Le journal transmis après import montrait aussi `OptionButton.select(0)` sur
+  une liste vide, avant l'arrivée des habitants. `yubaba_mvp.gd` vérifie
+  maintenant que le menu contient des éléments avant de sélectionner; un
+  démarrage headless de dix images s'est terminé sans erreur (code 0).
+- Le lancement direct restait ensuite sur « Simulation au repos » après
+  activation du bouton. Le rafraîchissement d'état de `tableau_bord.gd`
+  remplaçait les erreurs de requête par l'état du run; les erreurs d'action
+  sont maintenant conservées jusqu'à la commande suivante. Un cas de test est
+  ajouté dans `test_tableau_bord.gd`; son exécution reste à confirmer.
 
 ## Gel du MVP et soutenance — 30 novembre 2026
 
@@ -901,7 +937,7 @@ de changer involontairement le modèle des commandes suivantes.
 Ouvrir Docker Desktop si nécessaire ; ne pas lancer deux serveurs Ollama.
 
 ```powershell
-docker start kafka
+docker compose up -d kafka
 .\.venv\Scripts\python.exe -B backend/preparer_kafka.py
 .\.venv\Scripts\python.exe -B backend/evaluation_llm.py
 .\.venv\Scripts\python.exe -B backend/rapport_evaluation.py data/experiences_llm/<evaluation-id>
@@ -919,7 +955,7 @@ Les commandes suivantes démarrent des services ; elles ne sont pas nécessaires
 à la prochaine analyse en lecture seule.
 
 ```powershell
-docker start kafka
+docker compose up -d kafka
 .\.venv\Scripts\python.exe -B backend/preparer_kafka.py
 .\.venv\Scripts\python.exe -B backend/serveur.py
 ```

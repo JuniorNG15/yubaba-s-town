@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "C:\Users\user\yubaba-s-town\backend\pont.py", line 17, in <module>
+    from contrat import valider
+  File "C:\Users\user\yubaba-s-town\backend\contrat.py", line 13, in <module>
+    from simulation.core.horloge import SimTime
+ModuleNotFoundError: No module named 'simulation'

@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "C:\Users\user\yubaba-s-town\backend\producteur_monde.py", line 11, in <module>
+    from temps import MondeTemporel
+  File "C:\Users\user\yubaba-s-town\backend\temps.py", line 26, in <module>
+    from monde import MAISON
+  File "C:\Users\user\yubaba-s-town\backend\monde.py", line 16, in <module>
+    from simulation.core.etat_agent import (
+    ...<4 lines>...
+    )
+ModuleNotFoundError: No module named 'simulation'

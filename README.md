@@ -27,7 +27,7 @@ ouvrir PowerShell dans ce dossier (Explorateur → Ouvrir dans le terminal).
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-docker start kafka
+docker compose up -d kafka
 python backend/preparer_kafka.py
 python backend/serveur.py
 ```
@@ -298,7 +298,7 @@ Relancer avec `python -B backend/evaluation_controlee.py` ; voir le même bilan.
 | Symptôme | Diagnostic et correction |
 |---|---|
 | Docker ne répond pas | Démarrer Docker Desktop, attendre puis relancer `docker ps`. |
-| Connexion Kafka refusée | `docker start kafka`, puis `python backend/preparer_kafka.py`. |
+| Connexion Kafka refusée | `docker compose up -d kafka`, puis `python backend/preparer_kafka.py`. |
 | Topic à plusieurs partitions | Choisir un nouveau topic à une partition ; ne pas supprimer les données existantes. |
 | Adresse TCP occupée | Arrêter l'ancien pont du projet avant de démarrer l'API ou les validations. |
 | API inaccessible | Vérifier le terminal serveur ; le port est **8780**, pas 8080. |

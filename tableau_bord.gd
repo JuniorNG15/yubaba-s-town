@@ -34,6 +34,7 @@ var village: Node3D
 var commande := HTTPRequest.new()
 var suivi := HTTPRequest.new()
 var action := ""
+var erreur_action := false
 var commandes_autorisees := true
 var panneau := PanelContainer.new()
 var colonne := VBoxContainer.new()
@@ -419,11 +420,13 @@ func envoyer(route: String, charge: Dictionary) -> void:
 	if not commandes_autorisees or not action.is_empty():
 		return
 	action = route
+	erreur_action = false
 	demarrer.disabled = true
 	arreter.disabled = true
 	var code := commande.request(API + route, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(charge))
 	if code != OK:
 		terminer_commande()
+		erreur_action = true
 		statut.text = "Envoi impossible (%s)" % error_string(code)
 
 func injecter(sujet: String, conviction: float) -> void:
@@ -442,10 +445,12 @@ func reponse(resultat: int, code: int, _entetes: PackedStringArray, corps: Packe
 	terminer_commande()
 	var rep = JSON.parse_string(corps.get_string_from_utf8())
 	if resultat != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		erreur_action = true
 		statut.text = "Action impossible (%d) : %s" % [code, str(rep) if rep != null else "service indisponible"]
 		return
 	if route == "start":
 		if not rep is Dictionary or str(rep.get("run_id", "")).is_empty():
+			erreur_action = true
 			statut.text = "Démarrage non confirmé : réponse incomplète."
 			return
 		# Le filtre doit être posé avant toute reconnexion et survivre à vider().
@@ -478,7 +483,7 @@ func etat_recu(resultat: int, code: int, _entetes: PackedStringArray, corps: Pac
 	var progression = rep.get("progress", {})
 	if progression is Dictionary and progression.has("tour"):
 		temps_simule = str(progression["tour"])
-	if action.is_empty():
+	if action.is_empty() and not erreur_action:
 		statut.text = "Simulation en cours" if actif else "Simulation au repos"
 
 func recevoir(e: Dictionary) -> void:

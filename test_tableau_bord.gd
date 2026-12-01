@@ -34,6 +34,10 @@ func tester() -> void:
 	var config: Dictionary = tableau.configuration()
 	verifier(config.mode == "asynchrone" and config.strategie == "hybride" and config.rag, "configuration")
 	verifier(not config.has("affectations"), "sans choix personnalisé, stratégie générale seule")
+	tableau.action = "start"
+	tableau.reponse(HTTPRequest.RESULT_SUCCESS, 503, PackedStringArray(), '{"error":"Kafka indisponible"}'.to_utf8_buffer())
+	tableau.etat_recu(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"active":false}'.to_utf8_buffer())
+	verifier(tableau.statut.text.contains("Action impossible (503)"), "échec de démarrage conservé après actualisation")
 	for index in range(3):
 		tableau.habitant.select(index)
 		tableau.habitant.item_selected.emit(index)
