@@ -16,7 +16,7 @@ Le lancement normal utilise 1152 × 720 et le profil Équilibré. Le lancement �
 Utiliser l’environnement Python existant et sa dépendance `confluent-kafka==2.16.0`. Docker Desktop et le conteneur Kafka du projet sont nécessaires. Les ports locaux utilisés sont 9092 pour Kafka, 8780 pour l’API et 8765 pour le pont Godot. En mode hybride, Ollama répond sur 11434 avec le modèle local affecté à l’habitant.
 
 ```powershell
-docker start kafka
+docker compose up -d kafka
 .\.venv\Scripts\python.exe -B backend/preparer_kafka.py
 .\.venv\Scripts\python.exe -B backend/serveur.py
 ```

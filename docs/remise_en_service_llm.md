@@ -62,7 +62,7 @@ Terminal PowerShell 2, depuis la racine du projet :
 .\.venv\Scripts\Activate.ps1
 $env:OLLAMA_URL = 'http://127.0.0.1:11434'
 $env:OLLAMA_MODELE = 'qwen2.5:1.5b-instruct'
-docker start kafka
+docker compose up -d kafka
 python backend/preparer_kafka.py
 python backend/validation_llm.py
 ```

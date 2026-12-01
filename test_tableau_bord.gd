@@ -16,11 +16,17 @@ func tester() -> void:
 	village.set_process(false)
 	var tableau = village.tableau
 	tableau.set_process(false)
-	verifier(tableau.onglets.get_tab_count() == 3 and tableau.onglets.get_tab_title(0) == "Simulation" and
-		tableau.onglets.get_tab_title(1) == "Intervenir" and tableau.onglets.get_tab_title(2) == "Bilan", "onglets du tableau de bord")
-	tableau.onglets.current_tab = 1
+	verifier(tableau.onglets.get_tab_count() == 4 and tableau.onglets.get_tab_title(0) == "Démarrage" and
+		tableau.onglets.get_tab_title(1) == "Simulation" and tableau.onglets.get_tab_title(2) == "Intervenir" and
+		tableau.onglets.get_tab_title(3) == "Bilan", "onglets du tableau de bord")
+	verifier(tableau.village_info.text.contains("Mara") and tableau.village_info.text.contains("Oren") and
+		tableau.village_info.text.contains("infecté au départ"), "village prédéfini affiché")
+	var demarrage: Dictionary = tableau.configuration()
+	verifier(demarrage.beta == 0.25 and demarrage.gamma == 0.1 and demarrage.delai_bulletin == 2 and
+		demarrage.politique == "marche2", "paramètres maladie par défaut")
+	tableau.onglets.current_tab = 2
 	verifier(tableau.contenu.is_visible_in_tree() and tableau.demarrer.is_visible_in_tree(), "interventions et commandes accessibles")
-	tableau.onglets.current_tab = 0
+	tableau.onglets.current_tab = 1
 	verifier(tableau.configuration().nombre_agents >= 7, "minimum habitants")
 	tableau.mode.selected = 1
 	tableau.strategie.selected = 1
@@ -28,14 +34,18 @@ func tester() -> void:
 	var config: Dictionary = tableau.configuration()
 	verifier(config.mode == "asynchrone" and config.strategie == "hybride" and config.rag, "configuration")
 	verifier(not config.has("affectations"), "sans choix personnalisé, stratégie générale seule")
+	tableau.action = "start"
+	tableau.reponse(HTTPRequest.RESULT_SUCCESS, 503, PackedStringArray(), '{"error":"Kafka indisponible"}'.to_utf8_buffer())
+	tableau.etat_recu(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"active":false}'.to_utf8_buffer())
+	verifier(tableau.statut.text.contains("Action impossible (503)"), "échec de démarrage conservé après actualisation")
 	for index in range(3):
 		tableau.habitant.select(index)
 		tableau.habitant.item_selected.emit(index)
 		tableau.decision_habitant.select(index + 1)
 		tableau.decision_habitant.item_selected.emit(index + 1)
-	var attendues := {"corvale-001": "regles", "corvale-002": "qwen2.5:1.5b-instruct", "corvale-003": "qwen2.5:3b-instruct"}
+	var attendues := {"corvale-001": "regles", "corvale-002": "qwen2.5:0.5b-instruct", "corvale-003": "qwen2.5:7b-instruct"}
 	verifier(tableau.configuration().affectations == attendues, "carte envoyée au démarrage")
-	verifier(tableau.recapitulatif.text == "Mara · Règles\nTomas · Qwen 1,5B\nIlse · Qwen 3B", "récapitulatif par habitant")
+	verifier(tableau.recapitulatif.text == "Mara · Règles\nTomas · Modèle 0,5B (tous)\nIlse · Modèle 7B (tous)", "récapitulatif par habitant")
 	tableau.habitant.select(0)
 	tableau.habitant.item_selected.emit(0)
 	verifier(tableau.decision_habitant.selected == 1, "choix restauré à la sélection")
@@ -48,7 +58,7 @@ func tester() -> void:
 	tableau.habitant.item_selected.emit(199)
 	tableau.decision_habitant.select(3)
 	tableau.decision_habitant.item_selected.emit(3)
-	verifier(tableau.configuration().affectations.get("corvale-200") == "qwen2.5:3b-instruct", "identifiant du dernier habitant")
+	verifier(tableau.configuration().affectations.get("corvale-200") == "qwen2.5:7b-instruct", "identifiant du dernier habitant")
 	tableau.agents.value = 7
 	verifier(tableau.habitant.item_count == 7 and tableau.decision_habitant.selected == 0, "sélecteurs actualisés après réduction")
 	verifier(not tableau.configuration().affectations.has("corvale-200") and tableau.configuration().affectations.size() == 2, "hors population écarté")

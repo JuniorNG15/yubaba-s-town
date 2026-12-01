@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-MODELE = os.environ.get("OLLAMA_MODELE", "qwen2.5:1.5b-instruct")
+MODELE = os.environ.get("OLLAMA_MODELE", "qwen2.5:0.5b-instruct")
 
 
 def modeles():

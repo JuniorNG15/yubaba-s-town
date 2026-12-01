@@ -9,16 +9,42 @@ const NOMS_HABITANTS := ["Mara", "Tomas", "Ilse", "Bram", "Noa", "Oren", "Silan"
 const OPTIONS_DECISION := {
 	"": "Par défaut",
 	"regles": "Règles",
-	"qwen2.5:1.5b-instruct": "Qwen 1,5B",
-	"qwen2.5:3b-instruct": "Qwen 3B",
+	"qwen2.5:0.5b-instruct": "Modèle 0,5B (tous)",
+	"qwen2.5:7b-instruct": "Modèle 7B (tous)",
+}
+# Profils prédéfinis du backend (backend/monde.py + Oren/Silan dans monde_unifie.py).
+const PROFILS_VILLAGE := [
+	{"nom": "Mara", "role": "soignante", "quartier": "haut", "lieux": "Dispensaire, Marché", "confiance": 0.90},
+	{"nom": "Tomas", "role": "commerçant", "quartier": "bas", "lieux": "Marché, Puits", "confiance": 0.50},
+	{"nom": "Ilse", "role": "parent", "quartier": "bas", "lieux": "École, Marché, Puits", "confiance": 0.60},
+	{"nom": "Bram", "role": "sceptique", "quartier": "bas", "lieux": "Atelier, Marché, Puits", "confiance": 0.20},
+	{"nom": "Noa", "role": "personne âgée", "quartier": "haut", "lieux": "Marché, Dispensaire, Puits", "confiance": 0.80},
+	{"nom": "Oren", "role": "ouvrier", "quartier": "bas", "lieux": "Atelier, Marché", "confiance": 0.45, "infecte": true},
+	{"nom": "Silan", "role": "ouvrier", "quartier": "bas", "lieux": "Atelier, Marché", "confiance": 0.45, "infecte": true},
+]
+const POLITIQUES := {
+	"aucune": "Aucune fermeture",
+	"ecole2": "École fermée (2)",
+	"marche1": "Marché fermé (1)",
+	"marche2": "Marché fermé (2)",
+	"marche3": "Marché fermé (3)",
+	"ecole_marche2": "École + Marché (2)",
 }
 var village: Node3D
 var commande := HTTPRequest.new()
 var suivi := HTTPRequest.new()
 var action := ""
+var erreur_action := false
 var commandes_autorisees := true
 var panneau := PanelContainer.new()
 var colonne := VBoxContainer.new()
+var colonne_demarrage := VBoxContainer.new()
+var village_info := Label.new()
+var metriques_demarrage := Label.new()
+var beta_ctrl := SpinBox.new()
+var gamma_ctrl := SpinBox.new()
+var delai_ctrl := SpinBox.new()
+var politique_ctrl := OptionButton.new()
 var onglets := TabContainer.new()
 var statut := Label.new()
 var metriques := Label.new()
@@ -31,6 +57,7 @@ var graine := SpinBox.new()
 var tours := SpinBox.new()
 var mode := OptionButton.new()
 var strategie := OptionButton.new()
+var archi := OptionButton.new()
 var habitant := OptionButton.new()
 var decision_habitant := OptionButton.new()
 var defilement_affectations := ScrollContainer.new()
@@ -170,11 +197,13 @@ func _ready() -> void:
 		disposition.add_child(label)
 	disposition.add_child(onglets)
 	onglets.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ajouter_onglet("Démarrage", colonne_demarrage)
 	ajouter_onglet("Simulation", colonne)
 	var interventions := VBoxContainer.new()
 	ajouter_onglet("Intervenir", interventions)
 	var bilan := VBoxContainer.new()
 	ajouter_onglet("Bilan", bilan)
+	construire_demarrage()
 	champ("Habitants", agents)
 	agents.min_value = 7
 	agents.max_value = 200
@@ -185,6 +214,9 @@ func _ready() -> void:
 	strategie.add_item("Règles")
 	strategie.add_item("Hybride")
 	champ("Stratégie générale", strategie)
+	archi.add_item("Modèle unique pour tous")
+	archi.add_item("Routeur Laya (indépendants)")
+	champ("Architecture", archi)
 	var titre_affectations := Label.new()
 	titre_affectations.text = "Stratégie par habitant"
 	titre_affectations.add_theme_color_override("font_color", ACCENT)
@@ -274,6 +306,51 @@ func champ(titre: String, controle: Control, parent: VBoxContainer = null) -> vo
 	ligne.add_child(controle)
 	(parent if parent != null else colonne).add_child(ligne)
 
+func construire_demarrage() -> void:
+	var titre_village := Label.new()
+	titre_village.text = "Village prédéfini — 7 habitants"
+	titre_village.add_theme_color_override("font_color", ACCENT)
+	colonne_demarrage.add_child(titre_village)
+	village_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	village_info.add_theme_color_override("font_color", TEXTE_SECONDAIRE)
+	var lignes := PackedStringArray()
+	for profil in PROFILS_VILLAGE:
+		var marque := " · infecté au départ" if profil.get("infecte", false) else ""
+		lignes.append("%s — %s · quartier %s%s" % [profil["nom"], profil["role"], profil["quartier"], marque])
+		lignes.append("    %s · confiance %.2f" % [profil["lieux"], profil["confiance"]])
+	village_info.text = "\n".join(lignes)
+	colonne_demarrage.add_child(village_info)
+	var titre_maladie := Label.new()
+	titre_maladie.text = "Paramètres de la maladie"
+	titre_maladie.add_theme_color_override("font_color", ACCENT)
+	colonne_demarrage.add_child(titre_maladie)
+	beta_ctrl.min_value = 0.0
+	beta_ctrl.max_value = 1.0
+	beta_ctrl.step = 0.01
+	beta_ctrl.value = 0.25
+	champ("Beta (transmission)", beta_ctrl, colonne_demarrage)
+	gamma_ctrl.min_value = 0.0
+	gamma_ctrl.max_value = 1.0
+	gamma_ctrl.step = 0.01
+	gamma_ctrl.value = 0.1
+	champ("Gamma (guérison)", gamma_ctrl, colonne_demarrage)
+	delai_ctrl.min_value = 0
+	delai_ctrl.max_value = 30
+	delai_ctrl.value = 2
+	champ("Délai bulletin", delai_ctrl, colonne_demarrage)
+	for cle in POLITIQUES:
+		politique_ctrl.add_item(POLITIQUES[cle])
+		politique_ctrl.set_item_metadata(politique_ctrl.item_count - 1, cle)
+	politique_ctrl.select(POLITIQUES.keys().find("marche2"))
+	champ("Politique", politique_ctrl, colonne_demarrage)
+	var titre_metriques := Label.new()
+	titre_metriques.text = "Métriques backend"
+	titre_metriques.add_theme_color_override("font_color", ACCENT)
+	colonne_demarrage.add_child(titre_metriques)
+	metriques_demarrage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	metriques_demarrage.text = "En attente des données du backend…"
+	colonne_demarrage.add_child(metriques_demarrage)
+
 func disposer() -> void:
 	var taille := get_viewport().get_visible_rect().size
 	var largeur := clampf(taille.x * 0.29, 270, 345)
@@ -331,7 +408,7 @@ func actualiser_recapitulatif() -> void:
 	defilement_affectations.custom_minimum_size.y = minf(4, lignes.size()) * recapitulatif.get_line_height() + 6
 
 func configuration() -> Dictionary:
-	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "rag": rag.button_pressed, "graine": int(graine.value), "tours": int(tours.value)}
+	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "archi": "routeur" if archi.selected == 1 else "unique", "rag": rag.button_pressed, "graine": int(graine.value), "tours": int(tours.value), "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
 	if not affectations.is_empty():
 		var carte := {}
 		for numero in affectations:
@@ -343,11 +420,13 @@ func envoyer(route: String, charge: Dictionary) -> void:
 	if not commandes_autorisees or not action.is_empty():
 		return
 	action = route
+	erreur_action = false
 	demarrer.disabled = true
 	arreter.disabled = true
 	var code := commande.request(API + route, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(charge))
 	if code != OK:
 		terminer_commande()
+		erreur_action = true
 		statut.text = "Envoi impossible (%s)" % error_string(code)
 
 func injecter(sujet: String, conviction: float) -> void:
@@ -366,10 +445,12 @@ func reponse(resultat: int, code: int, _entetes: PackedStringArray, corps: Packe
 	terminer_commande()
 	var rep = JSON.parse_string(corps.get_string_from_utf8())
 	if resultat != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		erreur_action = true
 		statut.text = "Action impossible (%d) : %s" % [code, str(rep) if rep != null else "service indisponible"]
 		return
 	if route == "start":
 		if not rep is Dictionary or str(rep.get("run_id", "")).is_empty():
+			erreur_action = true
 			statut.text = "Démarrage non confirmé : réponse incomplète."
 			return
 		# Le filtre doit être posé avant toute reconnexion et survivre à vider().
@@ -402,7 +483,7 @@ func etat_recu(resultat: int, code: int, _entetes: PackedStringArray, corps: Pac
 	var progression = rep.get("progress", {})
 	if progression is Dictionary and progression.has("tour"):
 		temps_simule = str(progression["tour"])
-	if action.is_empty():
+	if action.is_empty() and not erreur_action:
 		statut.text = "Simulation en cours" if actif else "Simulation au repos"
 
 func recevoir(e: Dictionary) -> void:
@@ -453,6 +534,10 @@ func recevoir(e: Dictionary) -> void:
 		if donnees.has(cle):
 			lignes.append("%s : %.2f" % [cle.capitalize().replace("_", " "), float(donnees[cle])])
 	metriques.text = "\n".join(lignes) + "\nAppels IA : %d · %d tokens · %.0f ms" % [appels, tokens, millisecondes]
+	var resume := ""
+	if donnees.has("S") or donnees.has("I") or donnees.has("R"):
+		resume = "Sains %d · Infectés %d · Guéris %d\n" % [int(donnees.get("S", 0)), int(donnees.get("I", 0)), int(donnees.get("R", 0))]
+	metriques_demarrage.text = resume + "\n".join(lignes) + "\nAppels IA : %d · %d tokens · %.0f ms" % [appels, tokens, millisecondes]
 	if not temporel.is_empty():
 		metriques.text += "\nFuites futures : %d · Délais dépassés : %d" % [int(temporel.get("violations", 0)), int(temporel.get("delais_depasses", 0))]
 		metriques.text += "\nDécisions : %d soumises · %d appliquées\n%d ignorées · %d saturées" % [int(temporel.get("soumis", 0)), int(temporel.get("appliques", 0)), int(temporel.get("ignores", 0)), int(temporel.get("satures", 0))]
@@ -494,6 +579,7 @@ func effacer() -> void:
 	actif = false
 	temps_simule = "—"
 	metriques.text = ""
+	metriques_demarrage.text = "En attente des données du backend…"
 	incidents.text = ""
 	horloge.text = ""
 

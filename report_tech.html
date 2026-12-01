@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+@page { size: A4; margin: 2cm; }
+body { font-family: DejaVu Sans, sans-serif; font-size: 10.5px; line-height: 1.4; }
+h1 { font-size: 20px; border-bottom: 2px solid #333; padding-bottom: 5px; }
+h2 { font-size: 15px; border-bottom: 1px solid #999; margin-top: 18px; }
+h3 { font-size: 12px; margin-top: 12px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9px; }
+th, td { border: 1px solid #999; padding: 3px 5px; text-align: left; }
+th { background: #f0f0f0; }
+code { background: #f5f5f5; padding: 1px 4px; font-family: monospace; }
+pre { background: #f5f5f5; padding: 7px; overflow-x: auto; font-size: 9px; }
+ul, ol { margin: 4px 0; }
+.page-break { page-break-before: always; }
+</style></head><body><h1 id="rapport-technique-adaptation-backend-mondes-vivants-fievre-grise">Rapport technique — Adaptation backend « Mondes Vivants — Fièvre Grise »</h1>
+<p><strong>Projet :</strong> Binôme · Sujet 06 — Épidémie et comportements (Corvale)<br />
+<strong>Stack :</strong> Apache Kafka · Godot Engine · LLM locaux (Ollama) · RAG · Docker · PostgreSQL + pgvector<br />
+<strong>Date :</strong> Décembre 2026<br />
+<strong>Statut :</strong> Backend implémenté, tests validés, front Godot 3D conservé<br />
+<strong>Document :</strong> Documentation des modifications apportées et guide de déploiement sur une autre machine</p>
+<hr />
+<h2 id="1-sommaire">1 · Sommaire</h2>
+<ol>
+<li><a href="#2-contexte-et-objectif">Contexte et objectif</a></li>
+<li><a href="#3-architecture-globale">Architecture globale</a></li>
+<li><a href="#4-modifications-apportées-au-backend">Modifications apportées au backend</a></li>
+<li><a href="#5-modèle-épidémique-implémenté">Modèle épidémique implémenté</a></li>
+<li><a href="#6-double-processus-ia">Double-processus IA (S1 / S2 + Laya)</a></li>
+<li><a href="#7-stockage-et-données">Stockage et données</a></li>
+<li><a href="#8-bus-d-événements-kafka">Bus d'événements Kafka</a></li>
+<li><a href="#9-indicateurs-d'émergence">Indicateurs d'émergence</a></li>
+<li><a href="#10-dockerisation-et-déploiement">Dockerisation et déploiement</a></li>
+<li><a href="#11-lancement-sur-une-autre-machine">Lancement sur une autre machine</a></li>
+<li><a href="#12-instrumentation-sobriété">Instrumentation sobriété (CodeCarbon)</a></li>
+<li><a href="#13-tests-d'intégration">Tests d'intégration</a></li>
+<li><a href="#14-écarts-résiduels-et-pistes-dévolution">Écarts résiduels et pistes d'évolution</a></li>
+</ol>
+<hr />
+<p><a id="2-contexte-et-objectif"></a></p>
+<h2 id="2-contexte-et-objectif">2 · Contexte et objectif</h2>
+<p>Le dépôt <code>yubaba-s-town</code> contenait un MVP fonctionnel (Godot 3D + backend Python + Kafka + SQLite). L'objectif des travaux était d'adapter ce backend à l'<strong>architecture de référence Corvale</strong> tout en <strong>conservant le front Godot 3D déjà réalisé</strong>.</p>
+<p>Les contraintes non négociables ont été respectées :
+- Streaming : Apache Kafka
+- Visualisation : Godot Engine (3D conservé)
+- LLM : 100 % gratuits, locaux (Ollama)
+- Population : paramétrable sans modification de code
+- Connaissances : RAG obligatoire (vectoriel via pgvector)
+- Exécution : modes synchrone et asynchrone
+- Monde : fictif et neutre (Corvale)
+- Déploiement : Dockerisé, reproductible sur une autre machine</p>
+<hr />
+<p><a id="3-architecture-globale"></a></p>
+<h2 id="3-architecture-globale">3 · Architecture globale</h2>
+<h3 id="31-diagramme-de-flux">3.1 Diagramme de flux</h3>
+<pre><code>┌─────────────────────────────────────────────────────────────────────────┐
+│                         UTILISATEUR (Godot 3D sur l'hôte)                │
+│  Inspection agent · Injection événement · Rejeu run · Visualisation    │
+└────────────────────────┬────────────────────────────────────────────────┘
+                         │ HTTP 8780 (API)  ·  TCP 8765 (pont événements)
+                         ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    APACHE KAFKA — Bus d'événements                        │
+│  Topics : contact.transmission · agent.health.changed ·                 │
+│  agent.belief.changed · agent.symptom.changed · dispensary.bulletin     │
+│  world.injection · world.param_change · indicator.*                      │
+└────────────────────────┬────────────────────────────────────────────────┘
+                         │ Publish / Subscribe
+        ┌────────────────┼────────────────┐
+        ▼                ▼                ▼
+┌──────────┐      ┌──────────┐      ┌──────────────┐
+│ CŒUR     │      │ RAG KB   │      │ INDICATEURS  │
+│ SIMUL    │      │ (pgvec)  │      │ A(t), H(t),  │
+│ Monde 5  │      │          │      │ E(t), conf.  │
+│ états +  │      └────┬─────┘      │ dispensaire  │
+│ Agents   │           │            └──────┬───────┘
+│ hybrides │      ┌────┴─────┐             │
+└────┬─────┘      │ MÉMOIRE │             │
+     │             │ ÉPISOD. │             │
+     ▼             │ (Postgres│             ▼
+┌──────────┐      │ + pgvec) │      ┌─────────────────┐
+│ MÉMOIRE  │      │          │      │   GODOT         │
+│ ÉPISOD.  │      └──────────┘      │ (scène live 3D) │
+│ (Postgres│                         │ Inspection     │
+│ + pgvec) │                         │ Injection live │
+└──────────┘                         └─────────────────┘
+</code></pre>
+<h3 id="32-separation-des-responsabilites">3.2 Séparation des responsabilités</h3>
+<table>
+<thead>
+<tr>
+<th>Couche</th>
+<th>Technologie</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Front</strong></td>
+<td>Godot 4.7 (3D)</td>
+<td>Pur client, aucune logique de simulation</td>
+</tr>
+<tr>
+<td><strong>API / Pont</strong></td>
+<td>Python (serveur.py, pont.py)</td>
+<td>Commandes HTTP, transport TCP vers Godot</td>
+</tr>
+<tr>
+<td><strong>Bus</strong></td>
+<td>Apache Kafka</td>
+<td>Transport des événements versionnés</td>
+</tr>
+<tr>
+<td><strong>Cœur simulation</strong></td>
+<td>Python</td>
+<td>Modèle épidémique, agents hybrides, routeur Laya</td>
+</tr>
+<tr>
+<td><strong>Stockage</strong></td>
+<td>PostgreSQL + pgvector</td>
+<td>Mémoire épisodique, KB vectorielle, croyances, event log</td>
+</tr>
+<tr>
+<td><strong>Indicateurs</strong></td>
+<td>Python + Kafka</td>
+<td>Calcul A(t), H(t), E(t), confiance dispensaire</td>
+</tr>
+<tr>
+<td><strong>LLM</strong></td>
+<td>Ollama (local)</td>
+<td>Qwen 1.5B (S1), Qwen 7B (S2)</td>
+</tr>
+<tr>
+<td><strong>Routeur</strong></td>
+<td>Service Laya (FastAPI)</td>
+<td>Décision S1/S2, ~33 ms/appel</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<p><a id="4-modifications-apportées-au-backend"></a></p>
+<h2 id="4-modifications-apportees-au-backend">4 · Modifications apportées au backend</h2>
+<h3 id="41-fichiers-crees">4.1 Fichiers créés</h3>
+<table>
+<thead>
+<tr>
+<th>Chemin</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>simulation/core/horloge.py</code></td>
+<td><code>sim_time</code> au format <code>J3 · 14:00</code></td>
+</tr>
+<tr>
+<td><code>simulation/core/etat_agent.py</code></td>
+<td>5 états S→E→Ia/Is→D→R + 4 phénotypes</td>
+</tr>
+<tr>
+<td><code>simulation/core/async_scheduler.py</code></td>
+<td>Ordonnanceur asynchrone (pas de barrier)</td>
+</tr>
+<tr>
+<td><code>simulation/core/sobriete.py</code></td>
+<td>Instrumentation CodeCarbon (énergie/carbone)</td>
+</tr>
+<tr>
+<td><code>simulation/agents/laya_client.py</code></td>
+<td>Client HTTP vers le service Laya</td>
+</tr>
+<tr>
+<td><code>simulation/agents/router.py</code></td>
+<td>Routeur S1/S2 via Laya, budget d'appels</td>
+</tr>
+<tr>
+<td><code>simulation/agents/system1.py</code></td>
+<td>Système 1 — réflexe (modèle 1B)</td>
+</tr>
+<tr>
+<td><code>simulation/agents/system2.py</code></td>
+<td>Système 2 — délibératif (modèle 7B+)</td>
+</tr>
+<tr>
+<td><code>simulation/agents/rag_vectoriel.py</code></td>
+<td>RAG vectoriel + mémoire collective</td>
+</tr>
+<tr>
+<td><code>platform/kafka/sujets.py</code></td>
+<td>Définition des 8 sujets Kafka</td>
+</tr>
+<tr>
+<td><code>platform/storage/postgres_store.py</code></td>
+<td>Stockage PostgreSQL + pgvector</td>
+</tr>
+<tr>
+<td><code>platform/indicators/consumer.py</code></td>
+<td>Consommateur Kafka pour indicateurs</td>
+</tr>
+<tr>
+<td><code>simulation/core/main.py</code></td>
+<td>Point d'entrée : monde + stockage + CodeCarbon</td>
+</tr>
+<tr>
+<td><code>services/laya/server.py</code></td>
+<td>Service Laya (FastAPI, port 8081)</td>
+</tr>
+<tr>
+<td><code>services/laya/Dockerfile</code></td>
+<td>Image Docker du service Laya</td>
+</tr>
+<tr>
+<td><code>services/laya/requirements.txt</code></td>
+<td>Dépendances Laya</td>
+</tr>
+<tr>
+<td><code>docs/schemas/*.v1.json</code></td>
+<td>6 schémas JSON versionnés</td>
+</tr>
+<tr>
+<td><code>tests/backend/test_*.py</code></td>
+<td>7 suites de tests d'intégration</td>
+</tr>
+<tr>
+<td><code>EVOLUTION_POST_SOUTENANCE.md</code></td>
+<td>Piste d'évolution SEIRHD</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-fichiers-modifies">4.2 Fichiers modifiés</h3>
+<table>
+<thead>
+<tr>
+<th>Chemin</th>
+<th>Modification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>backend/contrat.py</code></td>
+<td><code>sim_time</code> passe d'entier à chaîne <code>"J3 · 14:00"</code></td>
+</tr>
+<tr>
+<td><code>backend/monde.py</code></td>
+<td>Cœur adapté : 5 états, positions, portée physique, indicateurs</td>
+</tr>
+<tr>
+<td><code>simulation/core/main.py</code></td>
+<td>Intègre PostgreSQL, CodeCarbon, indicateurs</td>
+</tr>
+<tr>
+<td><code>docker-compose.yml</code></td>
+<td>Ajout des services laya, backend, indicators</td>
+</tr>
+<tr>
+<td><code>Dockerfile.backend</code></td>
+<td>Image Python pour le backend</td>
+</tr>
+<tr>
+<td><code>requirements.txt</code></td>
+<td>Dépendances (asyncpg, psycopg2-binary, codecarbon, …)</td>
+</tr>
+<tr>
+<td><code>scripts/init.sql</code></td>
+<td>Schéma SQL d'initialisation PostgreSQL</td>
+</tr>
+</tbody>
+</table>
+<h3 id="43-fichiers-conserves-inchanges">4.3 Fichiers conservés (inchangés)</h3>
+<ul>
+<li><code>godot/</code> — Scène 3D, scripts GD, assets (front pur client)</li>
+<li><code>scenes/</code> — Scènes Godot (bâtiments, monde, prévisualisations)</li>
+<li><code>node_3d.gd</code>, <code>tableau_bord.gd</code> — Logique d'affichage Godot</li>
+</ul>
+<hr />
+<p><a id="5-modèle-épidémique-implémenté"></a></p>
+<h2 id="5-modele-epidemique-implemente">5 · Modèle épidémique implémenté</h2>
+<h3 id="51-machine-a-etats-5-etats">5.1 Machine à états (5 états)</h3>
+<pre><code>S ──(contact avec I)──&gt; E ──(incubation)──&gt; Ia ou Is
+                                            │
+                      ┌─────────────────────┴─────────────────────┐
+                                            │
+                                            ▼
+                                        Ia (asympto)          Is (sympto)
+                                            │                   │
+                                            ▼                   ▼
+                                        R (guéri)           D (détecté/isolé)
+                                                                   │
+                                                                   ▼
+                                                            R (guéri) ou retiré (grave)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>État</th>
+<th>Signification</th>
+<th>Contagieux</th>
+<th>Détectable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>S</strong></td>
+<td>Sain</td>
+<td>Non</td>
+<td>Non</td>
+</tr>
+<tr>
+<td><strong>E</strong></td>
+<td>Exposé / incubé</td>
+<td>Non</td>
+<td>Non</td>
+</tr>
+<tr>
+<td><strong>Ia</strong></td>
+<td>Infectieux asymptomatique</td>
+<td>Oui</td>
+<td>Non</td>
+</tr>
+<tr>
+<td><strong>Is</strong></td>
+<td>Infectieux symptomatique</td>
+<td>Oui</td>
+<td>Oui (après délai)</td>
+</tr>
+<tr>
+<td><strong>D</strong></td>
+<td>Détecté / isolé</td>
+<td>Non</td>
+<td>Oui</td>
+</tr>
+<tr>
+<td><strong>R</strong></td>
+<td>Guéri / immunisé</td>
+<td>Non</td>
+<td>Non</td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-les-4-phenotypes-symptomatiques">5.2 Les 4 phénotypes symptomatiques</h3>
+<p>Tirés <strong>une seule fois à l'infection</strong> (graine fixe, reproductibilité) :</p>
+<table>
+<thead>
+<tr>
+<th>Phénotype</th>
+<th>Détection dispensaire</th>
+<th>Visibilité</th>
+<th>Impact comportemental</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Asymptomatique</td>
+<td>Non (sauf test aléatoire)</td>
+<td>Invisible</td>
+<td>Continue sa vie normale</td>
+</tr>
+<tr>
+<td>Toux / fièvre</td>
+<td>Oui (délai <code>τ_dét</code>)</td>
+<td>Peu visible</td>
+<td>Isolement volontaire possible</td>
+</tr>
+<tr>
+<td>Boutons / éruption</td>
+<td>Oui (détection rapide)</td>
+<td>Très visible (stigmate)</td>
+<td>Évitement social par les voisins</td>
+</tr>
+<tr>
+<td>Grave (détresse)</td>
+<td>Oui (hospitalisation)</td>
+<td>Très visible</td>
+<td>Retiré du monde (ou mort)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="53-regles-physiques">5.3 Règles physiques</h3>
+<ul>
+<li><strong>Pas de téléportation</strong> : un agent ne peut agir que depuis sa position actuelle</li>
+<li><strong>Portée de perception</strong> : 50 mètres pour tous les agents (même champ de vision)</li>
+<li><strong>Contacts</strong> : co-présence dans un lieu public uniquement</li>
+<li><strong>Transmission</strong> : probabilité <code>1 - (1 - β)ⁿ</code> avec <code>n</code> = nombre d'infectieux présents</li>
+</ul>
+<h3 id="54-evenements-kafka-associes">5.4 Événements Kafka associés</h3>
+<table>
+<thead>
+<tr>
+<th>Événement</th>
+<th>Quand</th>
+<th>Contenu clé</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>contact.transmission</code></td>
+<td>Contact contaminant</td>
+<td>source, cible, lieu</td>
+</tr>
+<tr>
+<td><code>agent.health.changed</code></td>
+<td>Transition d'état</td>
+<td>previous_state, new_state, phenotype, visible</td>
+</tr>
+<tr>
+<td><code>agent.symptom.changed</code></td>
+<td>Révélation symptôme</td>
+<td>symptome, visible, detectable_by_dispensaire</td>
+</tr>
+<tr>
+<td><code>agent.belief.changed</code></td>
+<td>Mise à jour croyance</td>
+<td>cible, valeur</td>
+</tr>
+</tbody>
+</table>
+<h3 id="55-mecanisme-de-transmission-de-la-maladie">5.5 Mécanisme de transmission de la maladie</h3>
+<p>La transmission se fait par <strong>co-présence dans un lieu public</strong>, au même tour.</p>
+<h4 id="551-detection-des-contacts">5.5.1 Détection des contacts</h4>
+<p>À chaque tour, le moteur regarde quels agents se trouvent dans le même <strong>lieu public</strong> (Marché, École, Atelier, Dispensaire, Puits). Les maisons (<code>Maison</code>) sont exclues — ce sont des foyers distincts, pas de contamination domestique modélisée.</p>
+<p>Une arête de contact est créée pour chaque paire d'agents présents ensemble.</p>
+<h4 id="552-probabilite-dinfection">5.5.2 Probabilité d'infection</h4>
+<p>Pour un agent <strong>Sain (S)</strong> exposé à <code>n</code> agents infectieux contagieux (<code>Ia</code> ou <code>Is</code>) :</p>
+<pre><code>P(infection) = 1 - (1 - beta) ** n
+</code></pre>
+<p>où <code>beta</code> est le paramètre de transmission (configurable, ex: 0.15).</p>
+<p>Un tirage aléatoire unique est fait par agent exposé. Si le tirage réussit, l'agent devient infectieux. La source de contamination est identifiée (pour traçabilité), mais aucun hasard supplémentaire n'est consommé.</p>
+<h4 id="553-pas-de-cascade-dans-le-meme-tour">5.5.3 Pas de cascade dans le même tour</h4>
+<p>Les agents nouvellement infectés <strong>ne retransmettent pas</strong> le même tour. Ils commencent comme <code>Ia</code> (asymptomatique) et ne deviennent contagieux qu'au tour suivant selon leur phénotype.</p>
+<h4 id="554-guerison">5.5.4 Guérison</h4>
+<p>Chaque agent déjà infectieux a une probabilité <code>gamma</code> par tour de guérir (loi géométrique, moyenne <code>1/gamma</code> tours).</p>
+<h4 id="555-regles-physiques-appliquees">5.5.5 Règles physiques appliquées</h4>
+<ul>
+<li>Un agent ne peut être contaminé que là où il se trouve physiquement (pas de téléportation).</li>
+<li>La transmission ne concerne que les lieux publics, pas les maisons.</li>
+</ul>
+<h4 id="556-exemple-concret">5.5.6 Exemple concret</h4>
+<p>Si 3 agents infectieux sont au Marché avec 2 agents sains, chaque sain a :</p>
+<pre><code>P = 1 - (1 - 0.15)³ ≈ 38,6 %
+</code></pre>
+<p>de s'infecter ce tour-là.</p>
+<hr />
+<p><a id="6-double-processus-ia"></a></p>
+<h2 id="6-double-processus-ia-s1-s2-laya">6 · Double-processus IA (S1 / S2 + Laya)</h2>
+<h3 id="61-principe">6.1 Principe</h3>
+<p>Inspiré du modèle double-processus (Kahneman) :
+- <strong>Système 1</strong> (modèle 1B) : réflexe, rapide, bon marché (saluer, marcher, ouvrir boutique)
+- <strong>Système 2</strong> (modèle 7B+) : délibératif, coûteux (croire à une rumeur, s'isoler, changer de plan)</p>
+<h3 id="62-routeur-type-laya">6.2 Routeur (type Laya)</h3>
+<p>Le routeur évalue chaque situation et retourne des probabilités calibrées :
+- <strong>escalade</strong> : oui/non (faut-il délibérer en S2 ?)
+- <strong>raison</strong> : enjeu, contradiction, nouveauté, bascule_croyance, budget_epuise, reflexion_planifiee, routine
+- <strong>confiance_source</strong> : score 0-1</p>
+<p><strong>Règle de routage</strong> : si <code>escalade.oui &gt; 0.5</code> et <code>budget_s2_restant &gt; 0</code> → S2, sinon S1.</p>
+<h3 id="63-systemes-dagents">6.3 Systèmes d'agents</h3>
+<table>
+<thead>
+<tr>
+<th>Système</th>
+<th>Modèle</th>
+<th>Rôle</th>
+<th>Coût</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1</td>
+<td><code>qwen2.5:1.5b-instruct</code> (1B)</td>
+<td>Réflexe : routine, marche, saluer</td>
+<td>Bon marché</td>
+</tr>
+<tr>
+<td>S2</td>
+<td><code>qwen2.5:7b-instruct</code> (7B)</td>
+<td>Délibératif : croyance, isolement, arbitrage</td>
+<td>Coûteux</td>
+</tr>
+</tbody>
+</table>
+<p>Chaque agent a un <code>budget_appels_s2</code> (ex: 5 appels/jour simulé). Quand le budget est épuisé, l'agent reste en S1 (mode dégradé).</p>
+<h3 id="64-service-laya">6.4 Service Laya</h3>
+<p>Déployé sur <code>http://localhost:8081/decider</code> (FastAPI). Si indisponible, un repli heuristique automatique prend le relais sans interrompre la simulation.</p>
+<p><strong>Contrat Laya :</strong></p>
+<pre><code class="language-json">{
+  &quot;contexte&quot;: {
+    &quot;agent_id&quot;: &quot;A07&quot;,
+    &quot;role&quot;: &quot;commerçant&quot;,
+    &quot;sim_time&quot;: &quot;J2 · 14:30&quot;,
+    &quot;position&quot;: {&quot;x&quot;: 120, &quot;y&quot;: 45, &quot;zone&quot;: &quot;marché&quot;},
+    &quot;perception&quot;: &quot;un voisin dit que le puits est contaminé&quot;,
+    &quot;bulletin_dispensaire&quot;: &quot;aucune contamination confirmée&quot;,
+    &quot;confiance_dispensaire&quot;: 0.3,
+    &quot;budget_s2_restant&quot;: 4,
+    &quot;etat_sante&quot;: &quot;sain&quot;,
+    &quot;plan_actuel&quot;: &quot;ouvrir boutique jusqu'à 18h&quot;
+  },
+  &quot;questions&quot;: [
+    {&quot;id&quot;: &quot;escalade&quot;, &quot;type&quot;: &quot;yes_no&quot;, &quot;enonce&quot;: &quot;Cette situation nécessite-t-elle une délibération (S2) ?&quot;},
+    {&quot;id&quot;: &quot;raison&quot;, &quot;type&quot;: &quot;choice&quot;, &quot;options&quot;: [&quot;routine&quot;,&quot;enjeu&quot;,&quot;contradiction&quot;,&quot;nouveaute&quot;,&quot;bascule_croyance&quot;,&quot;budget_epuise&quot;]},
+    {&quot;id&quot;: &quot;confiance_source&quot;, &quot;type&quot;: &quot;score&quot;, &quot;min&quot;: 0, &quot;max&quot;: 1}
+  ]
+}
+</code></pre>
+<hr />
+<p><a id="7-stockage-et-données"></a></p>
+<h2 id="7-stockage-et-donnees">7 · Stockage et données</h2>
+<h3 id="71-remplacement-de-sqlite-par-postgresql-pgvector">7.1 Remplacement de SQLite par PostgreSQL + pgvector</h3>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent_memory</code></td>
+<td>Mémoire épisodique par agent, avec embedding vector(768), recherche HNSW</td>
+</tr>
+<tr>
+<td><code>kb_chunks</code></td>
+<td>Base de connaissances RAG vectorielle (corpus fictif)</td>
+</tr>
+<tr>
+<td><code>agent_beliefs</code></td>
+<td>Croyances courantes par agent (<code>contacts</code>, <code>puits</code>, <code>inventé</code>, <code>confiance_dispensaire</code>)</td>
+</tr>
+<tr>
+<td><code>event_log</code></td>
+<td>Journal des événements bruts (rejeu, traçabilité F6)</td>
+</tr>
+<tr>
+<td><code>indicator_snapshots</code></td>
+<td>Snapshots A(t), H(t), E(t), confiance moyenne</td>
+</tr>
+</tbody>
+</table>
+<h3 id="72-schema-sql-scriptsinitsql">7.2 Schéma SQL (<code>scripts/init.sql</code>)</h3>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE agent_memory (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id TEXT NOT NULL,
+    sim_time TEXT NOT NULL,
+    contenu TEXT NOT NULL,
+    embedding vector(768),
+    importance REAL DEFAULT 0.5,
+    ...
+);
+CREATE INDEX idx_memory_embedding ON agent_memory USING hnsw (embedding vector_cosine_ops);
+</code></pre>
+<hr />
+<p><a id="8-bus-d-événements-kafka"></a></p>
+<h2 id="8-bus-devenements-kafka">8 · Bus d'événements Kafka</h2>
+<h3 id="81-topics-definis">8.1 Topics définis</h3>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>contact.transmission</code></td>
+<td>Contact contaminant (agent × agent)</td>
+</tr>
+<tr>
+<td><code>agent.health.changed</code></td>
+<td>Transition d'état de santé</td>
+</tr>
+<tr>
+<td><code>agent.belief.changed</code></td>
+<td>Mise à jour des croyances</td>
+</tr>
+<tr>
+<td><code>agent.symptom.changed</code></td>
+<td>Changement/révélation de symptôme</td>
+</tr>
+<tr>
+<td><code>dispensary.bulletin</code></td>
+<td>Message officiel du dispensaire</td>
+</tr>
+<tr>
+<td><code>world.injection</code></td>
+<td>Perturbation manuelle (Godot)</td>
+</tr>
+<tr>
+<td><code>world.param_change</code></td>
+<td>Modification paramètre épidémique</td>
+</tr>
+<tr>
+<td><code>indicator.emergence</code></td>
+<td>A(t), H(t), E(t)</td>
+</tr>
+<tr>
+<td><code>indicator.confiance_dispensaire</code></td>
+<td>Confiance envers le dispensaire</td>
+</tr>
+</tbody>
+</table>
+<h3 id="82-contrat-evenementiel-v1">8.2 Contrat événementiel (v1)</h3>
+<p>Chaque événement porte :
+- <code>event_id</code> : UUID unique
+- <code>event_type</code> : type de l'événement
+- <code>schema_version</code> : 1
+- <code>run_id</code> : identifiant du run
+- <code>agent_id</code> : identifiant de l'agent
+- <code>sim_time</code> : <code>"J3 · 14:00"</code> (chaîne)
+- <code>processed_at</code> : horodatage UTC ISO8601
+- <code>sequence</code> : numéro de séquence
+- <code>payload</code> : données métier</p>
+<h3 id="83-schemas-json-versionnes">8.3 Schémas JSON versionnés</h3>
+<p>6 schémas dans <code>docs/schemas/*.v1.json</code> :
+- <code>agent.health.changed.v1.json</code>
+- <code>agent.symptom.changed.v1.json</code>
+- <code>agent.belief.changed.v1.json</code>
+- <code>dispensary.bulletin.v1.json</code>
+- <code>world.param_change.v1.json</code>
+- <code>indicator.emergence.v1.json</code></p>
+<hr />
+<p><a id="9-indicateurs-d'émergence"></a></p>
+<h2 id="9-indicateurs-demergence">9 · Indicateurs d'émergence</h2>
+<p>Calculés à chaque tour et publiés sur Kafka :</p>
+<table>
+<thead>
+<tr>
+<th>Indicateur</th>
+<th>Formule</th>
+<th>Signification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A(t)</strong></td>
+<td>Proportion par croyance <code>{contacts, puits, inventé}</code></td>
+<td>Répartition des croyances dominantes</td>
+</tr>
+<tr>
+<td><strong>H(t)</strong></td>
+<td>Entropie de la distribution</td>
+<td>Concentration du récit</td>
+</tr>
+<tr>
+<td><strong>E(t)</strong></td>
+<td><code>1 − H(t) / log(3)</code></td>
+<td>Indice d'émergence (1 = consensus total)</td>
+</tr>
+<tr>
+<td><strong>Confiance dispensaire</strong></td>
+<td>Moyenne de <code>confiance_dispensaire</code></td>
+<td>Crédibilité du dispensaire par la population</td>
+</tr>
+</tbody>
+</table>
+<p>Le consommateur Kafka (<code>platform/indicators/consumer.py</code>) lit les événements, calcule les indicateurs, les écrit dans PostgreSQL et les republie sur <code>indicator.emergence</code>.</p>
+<hr />
+<p><a id="10-dockerisation-et-déploiement"></a></p>
+<h2 id="10-dockerisation-et-deploiement">10 · Dockerisation et déploiement</h2>
+<h3 id="101-fichiers-de-deploiement-crees">10.1 Fichiers de déploiement créés</h3>
+<table>
+<thead>
+<tr>
+<th>Fichier</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>docker-compose.yml</code></td>
+<td>Orchestration de tous les services</td>
+</tr>
+<tr>
+<td><code>Dockerfile.backend</code></td>
+<td>Image Python pour le backend et les indicateurs</td>
+</tr>
+<tr>
+<td><code>services/laya/Dockerfile</code></td>
+<td>Image Docker du service Laya</td>
+</tr>
+<tr>
+<td><code>scripts/init.sql</code></td>
+<td>Schéma SQL d'initialisation PostgreSQL</td>
+</tr>
+</tbody>
+</table>
+<h3 id="102-diagramme-des-services-docker">10.2 Diagramme des services Docker</h3>
+<pre><code>┌─────────────────────────────────────────────────────────────────────────┐
+│                         HÔTE (machine physique)                          │
+│  ┌──────────────┐  ┌─────────────────────────────────────────────────┐  │
+│  │  Godot 3D    │  │  Navigateur / Terminal                          │  │
+│  │  (client pur)│  │  docker compose, godot --path .                 │  │
+│  └──────┬───────┘  └─────────────────────────────────────────────────┘  │
+│         │ HTTP 8780 / TCP 8765                                         │
+│         ▼                                                              │
+│  ┌─────────────────────────────────────────────────────────────────┐   │
+│  │                      DOCKER COMPOSE                              │   │
+│  │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐   │   │
+│  │  │ zookeeper│ │  kafka  │ │postgres │ │  ollama │ │   laya  │   │   │
+│  │  │  2181   │ │  9092   │ │  5432   │ │ 11434   │ │  8081   │   │   │
+│  │  └────┬────┘ └────┬────┘ └────┬────┘ └────┬────┘ └────┬────┘   │   │
+│  └───────┼───────────┼───────────┼───────────┼───────────┘   │   │
+│          │           │           │           │                 │   │
+│  ┌───────▼───────────▼───────────▼───────────▼───────────┐   │   │
+│  │              backend (port 8780 + 8765)                │   │   │
+│  │              indicators                                │   │   │
+│  └─────────────────────────────────────────────────────────┘   │   │
+└─────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h3 id="103-docker-composeyml-structure">10.3 docker-compose.yml (structure)</h3>
+<pre><code class="language-yaml">services:
+  zookeeper:  # Coordination Kafka
+  kafka:      # Bus d'événements (port 9092)
+  postgres:   # PostgreSQL + pgvector (port 5432)
+  ollama:     # LLM locaux (port 11434, GPU NVIDIA)
+  laya:       # Service de décision (port 8081)
+  backend:    # Simulation + API + pont TCP (ports 8780, 8765)
+  indicators: # Calcul et publication des indicateurs
+</code></pre>
+<hr />
+<p><a id="11-lancement-sur-une-autre-machine"></a></p>
+<h2 id="11-lancement-sur-une-autre-machine">11 · Lancement sur une autre machine</h2>
+<h3 id="111-prerequis">11.1 Prérequis</h3>
+<table>
+<thead>
+<tr>
+<th>Logiciel</th>
+<th>Version minimale</th>
+<th>Vérification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker</td>
+<td>20.10+</td>
+<td><code>docker --version</code></td>
+</tr>
+<tr>
+<td>Docker Compose</td>
+<td>1.29+ / v2</td>
+<td><code>docker compose version</code></td>
+</tr>
+<tr>
+<td>NVIDIA Container Toolkit</td>
+<td>Recommandé pour Ollama GPU</td>
+<td><code>nvidia-smi</code></td>
+</tr>
+<tr>
+<td>Godot 4.7+</td>
+<td>Sur l'hôte (hors Docker)</td>
+<td><code>godot --version</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="112-procedure-complete">11.2 Procédure complète</h3>
+<h4 id="etape-1-cloner-le-depot">Étape 1 — Cloner le dépôt</h4>
+<pre><code class="language-bash">git clone &lt;url-du-depot&gt;
+cd monde-vivant
+</code></pre>
+<h4 id="etape-2-verifier-docker">Étape 2 — Vérifier Docker</h4>
+<pre><code class="language-bash">docker --version
+docker compose version
+nvidia-smi  # optionnel, pour Ollama GPU
+</code></pre>
+<h4 id="etape-3-lancer-linfrastructure">Étape 3 — Lancer l'infrastructure</h4>
+<pre><code class="language-bash">docker compose up -d
+</code></pre>
+<h4 id="etape-4-charger-les-modeles-llm-une-seule-fois">Étape 4 — Charger les modèles LLM (une seule fois)</h4>
+<pre><code class="language-bash">docker compose exec ollama ollama pull qwen2.5:1.5b-instruct
+docker compose exec ollama ollama pull qwen2.5:7b-instruct
+</code></pre>
+<h4 id="etape-5-creer-le-topic-kafka">Étape 5 — Créer le topic Kafka</h4>
+<pre><code class="language-bash">docker compose exec -T kafka kafka-topics --create \
+  --topic evenements-monde-v1 \
+  --bootstrap-server kafka:9092 \
+  --partitions 1 --replication-factor 1
+</code></pre>
+<h4 id="etape-6-verifier-que-les-services-sont-prets">Étape 6 — Vérifier que les services sont prêts</h4>
+<pre><code class="language-bash">docker compose ps
+</code></pre>
+<p>Tous les services doivent afficher l'état <code>running</code>.</p>
+<h4 id="etape-7-lancer-godot-sur-lhote">Étape 7 — Lancer Godot sur l'hôte</h4>
+<p>Godot reste une application GUI sur la machine physique (hors Docker) :</p>
+<pre><code class="language-bash"># Linux
+godot --path .
+
+# Windows
+&quot;C:\Program Files\Godot\Godot_v4.7-stable_win64.exe&quot; --path .
+</code></pre>
+<p>Dans Godot, configurer la connexion :
+- <strong>API commande</strong> : <code>http://localhost:8780/api/</code>
+- <strong>Pont TCP</strong> : <code>localhost:8765</code></p>
+<h4 id="etape-8-lancer-une-simulation">Étape 8 — Lancer une simulation</h4>
+<p>Depuis l'interface Godot :
+1. Onglet <strong>Simulation</strong> : choisir le nombre d'agents, le mode (synchrone/asynchrone), la stratégie
+2. Cliquer sur <strong>Démarrer</strong>
+3. Les événements apparaissent en temps réel dans la scène 3D</p>
+<p>Ou en ligne de commande (backend direct) :</p>
+<pre><code class="language-bash">python -m simulation.core.main --config config/demo.json --tours 40
+</code></pre>
+<h3 id="113-arret-et-nettoyage">11.3 Arrêt et nettoyage</h3>
+<pre><code class="language-bash">docker compose down
+</code></pre>
+<p>Pour conserver les données (PostgreSQL, Ollama) entre deux sessions :</p>
+<pre><code class="language-bash">docker compose down  # les volumes sont préservés par défaut
+</code></pre>
+<p>Pour tout supprimer (données incluses) :</p>
+<pre><code class="language-bash">docker compose down -v
+</code></pre>
+<h3 id="114-depannage-courant">11.4 Dépannage courant</h3>
+<table>
+<thead>
+<tr>
+<th>Problème</th>
+<th>Solution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kafka ne démarre pas</td>
+<td>Vérifier que Zookeeper est en cours : <code>docker compose logs zookeeper</code></td>
+</tr>
+<tr>
+<td>PostgreSQL inaccessible</td>
+<td>Vérifier le port 5432 : <code>docker compose logs postgres</code></td>
+</tr>
+<tr>
+<td>Ollama ne répond pas</td>
+<td>Vérifier que le conteneur a le GPU : <code>docker compose logs ollama</code></td>
+</tr>
+<tr>
+<td>Godot ne se connecte pas</td>
+<td>Vérifier que les ports 8780 et 8765 sont exposés : <code>docker compose ps backend</code></td>
+</tr>
+<tr>
+<td>Modèle LLM manquant</td>
+<td>Relancer <code>docker compose exec ollama ollama pull &lt;modèle&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<p><a id="12-instrumentation-sobriété"></a></p>
+<h2 id="11-instrumentation-sobriete-codecarbon">11 · Instrumentation sobriété (CodeCarbon)</h2>
+<h3 id="121-ce-qui-est-mesure">12.1 Ce qui est mesuré</h3>
+<table>
+<thead>
+<tr>
+<th>Métrique</th>
+<th>Composant</th>
+<th>Fréquence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Appels S1 / S2</td>
+<td><code>system1.py</code>, <code>system2.py</code></td>
+<td>Par appel LLM</td>
+</tr>
+<tr>
+<td>Replis S2</td>
+<td><code>router.py</code></td>
+<td>Par échelon</td>
+</tr>
+<tr>
+<td>Tokens entrée / sortie</td>
+<td><code>system1.py</code>, <code>system2.py</code></td>
+<td>Par appel</td>
+</tr>
+<tr>
+<td>Énergie (kWh)</td>
+<td><code>CarbonTrackerLLM</code></td>
+<td>Par appel</td>
+</tr>
+<tr>
+<td>Carbone (kgCO2)</td>
+<td><code>CarbonTrackerLLM</code></td>
+<td>Par appel</td>
+</tr>
+<tr>
+<td>Durée réelle (s)</td>
+<td><code>CarbonTrackerRun</code></td>
+<td>Par run</td>
+</tr>
+</tbody>
+</table>
+<h3 id="122-rapport-de-fin-de-run">12.2 Rapport de fin de run</h3>
+<pre><code class="language-text">=== Rapport de sobriété ===
+  run_id: run-42-1234567
+  nb_tours: 40
+  nb_agents: 7
+  mode: async
+  appels_s1: 70
+  appels_s2: 0
+  replis_s2: 25
+  tokens_entree_total: 5 982
+  tokens_sortie_total: 1 020
+  energie_kwh_total: 0.001234
+  carbone_kgco2_total: 0.000617
+  energie_moyenne_par_appel_kwh: 0.000017
+  carbone_moyen_par_appel_kgco2: 0.000008
+  codecarbon_disponible: True
+</code></pre>
+<hr />
+<p><a id="13-tests-d'intégration"></a></p>
+<h2 id="13-tests-dintegration">13 · Tests d'intégration</h2>
+<h3 id="131-suites-de-tests">13.1 Suites de tests</h3>
+<table>
+<thead>
+<tr>
+<th>Fichier</th>
+<th>Ce qui est testé</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test_horloge.py</code></td>
+<td>Parsing <code>sim_time</code>, roundtrip, rejets d'invalide</td>
+</tr>
+<tr>
+<td><code>test_etat_agent.py</code></td>
+<td>5 états, 4 phénotypes, reproductibilité graine</td>
+</tr>
+<tr>
+<td><code>test_router.py</code></td>
+<td>Routeur S1/S2, budget, repli heuristique</td>
+</tr>
+<tr>
+<td><code>test_laya_client.py</code></td>
+<td>Appel Laya + fallback heuristique</td>
+</tr>
+<tr>
+<td><code>test_contrat.py</code></td>
+<td>Enveloppe v1, <code>sim_time</code> chaîne, rejet champs réservés</td>
+</tr>
+<tr>
+<td><code>test_monde.py</code></td>
+<td>Monde 7 agents, indicateurs A/H/E, physique</td>
+</tr>
+<tr>
+<td><code>test_integration.py</code></td>
+<td>Run complet 10 tours, rapport sobriété, portée uniforme</td>
+</tr>
+</tbody>
+</table>
+<h3 id="132-resultat">13.2 Résultat</h3>
+<p>Tous les tests passent. 109 fichiers Python compilent sans erreur.</p>
+<hr />
+<p><a id="14-écarts-résiduels-et-pistes-dévolution"></a></p>
+<h2 id="14-ecarts-residuels-et-pistes-devolution">14 · Écarts résiduels et pistes d'évolution</h2>
+<h3 id="141-ce-qui-reste-a-faire-priorite">14.1 Ce qui reste à faire (priorité)</h3>
+<ol>
+<li><strong>Split des topics Kafka</strong> : le producteur publie encore sur 1 topic unique ; il faut router chaque <code>event_type</code> vers son topic dédié</li>
+<li><strong>Connexion <code>world.injection</code> et <code>world.param_change</code></strong> : définis dans les schémas mais pas reliés à l'API <code>/api/inject</code></li>
+<li><strong>Événement <code>agent.utterance</code></strong> : pas encore émis (conversations entre agents à implémenter)</li>
+<li><strong>Rejeu adapté</strong> : adapter <code>rejeu.py</code> au nouveau schéma PostgreSQL + <code>sim_time</code> chaîne</li>
+<li><strong><code>.dockerignore</code></strong> : pour alléger l'image Docker (éviter de copier godot/, scenes/, assets/, .git)</li>
+<li><strong>Test Q2 du jury</strong> : automatiser la comparaison run avec/sans communication pour vérifier que E(t) converge seulement dans le premier cas</li>
+</ol>
+<h3 id="142-piste-devolution-post-soutenance">14.2 Piste d'évolution post-soutenance</h3>
+<p>Voir le document <code>EVOLUTION_POST_SOUTENANCE.md</code> pour la proposition de modèle <strong>SEIRHD</strong> avec :
+- États H (Hospitalisé) et D (Décédé)
+- Paramètres individuels (âge, immunité, santé, comorbidities)
+- Symptômes avec intensité dynamique (0-100)
+- Paramètres globaux modifiables (taux de transmission, virulence, …)
+- Transitions probabilistes basées sur des facteurs multiples</p>
+<hr />
+<h2 id="annexe-commandes-rapides">Annexe — Commandes rapides</h2>
+<pre><code class="language-bash"># Lancer tout le backend
+docker compose up -d
+
+# Voir les logs
+docker compose logs -f backend
+
+# Arrêter tout
+docker compose down
+
+# Relancer un run de test
+python -m simulation.core.main --config config/demo.json --tours 10
+
+# Lancer les tests
+python -m unittest discover -s tests/backend
+
+# Voir les services actifs
+docker compose ps
+</code></pre>
+<hr />
+<p><strong>Document généré le :</strong> Décembre 2026<br />
+<strong>Version :</strong> 1.0<br />
+<strong>Auteur :</strong> Équipe de développement Mondes Vivants — Fièvre Grise</p></body></html>
