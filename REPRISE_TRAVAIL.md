@@ -1,5 +1,14 @@
 # Reprise du travail — yubaba's-town
 
+## Modèles, routeur Laya et routage HTTP — 1er décembre 2026
+
+- Modèles alignés sur l'architecture de base : retrait du 1B ; choix par habitant limités à `regles`, `qwen2.5:0.5b-instruct` (0,5B) et `qwen2.5:7b-instruct` (7B). `backend/affectations.py`, `backend/llm.py`, `backend/monde.py`, `simulation/agents/system1.py`, `tools/valider_mvp_direct.py`, README et tests suivent. Les documents archivés restent intacts.
+- Le routeur décisionnel est **Laya** (et non LLaMA). `tableau_bord.gd` expose « Modèle 0,5B (tous) », « Modèle 7B (tous) » et l'architecture « Modèle unique pour tous / Routeur Laya (indépendants) ». La carte et les métriques visuelles sont inchangées.
+- `backend/monde.py` route réellement via le service Laya : `creer_habitant(..., laya_url=...)` construit `RouteurDecision` sur `LAYA_URL` (défaut `http://localhost:8081/decider`). Chaque décision porte `routeur_source` (`laya`/`heuristique`) et `p_escalade` ; le bilan expose `appels_laya` et `replis_laya`. Vérifié : avec Laya actif, `routeur_source=laya` ; sans Laya, repli enregistré.
+- `serveur.py` accepte les clés `archi` (`unique`/`routeur`) et `laya_url`. Vérifications : `python -m tests.backend` (6/6), fonctions de `test_monde` (7), `test_router` (5) et `test_laya_client` (2) au vert.
+- Nouvel onglet **« Démarrage »** (premier onglet) dans `tableau_bord.gd` : village prédéfini (Mara, Tomas, Ilse, Bram, Noa, Oren, Silan avec rôle, quartier, lieux, confiance, Oren/Silan infectés au départ) ; paramètres maladie éditables (`beta` 0,25, `gamma` 0,1, `delai_bulletin` 2, `politique` `marche2`) ; métriques backend visibles (S/I/R + accord, exactitude, contexte commun, rumeur, confiance, comportement, contagion, cumul, appels IA), réactualisées à chaque `recevoir()`.
+- `configuration()` envoie désormais `beta`, `gamma`, `delai_bulletin` et `politique` ; ces clés étaient déjà validées par `serveur.py`. `test_tableau_bord.gd` mis à jour (4 onglets + contrôles du village et des paramètres). Vérifié : `godot --headless --path . --script test_tableau_bord.gd` → `echecs=0` ; `python3 -m tests.backend` → 6/6.
+
 ## Gel du MVP et soutenance — 30 novembre 2026
 
 - Le gel part de `1d4241d`. La stabilisation `f3f0e28` indique que les délais réseau ne sont pas mesurés en rejeu. Le mode direct conserve ses mesures et le backend scientifique est intact.

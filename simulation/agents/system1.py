@@ -28,7 +28,7 @@ class Systeme1:
     ou applique une règle par défaut si le modèle est indisponible.
     """
 
-    def __init__(self, modele: str = "qwen2.5:1.5b-instruct", llm_client=None):
+    def __init__(self, modele: str = "qwen2.5:0.5b-instruct", llm_client=None):
         self.modele = modele
         self.llm_client = llm_client
         self.appels: int = 0

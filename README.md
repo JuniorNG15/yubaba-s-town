@@ -68,8 +68,8 @@ Le fichier JSON du producteur et la requête `POST /api/start` acceptent le cham
 {
   "affectations": {
     "corvale-001": "regles",
-    "corvale-002": "qwen2.5:1.5b-instruct",
-    "corvale-003": "qwen2.5:3b-instruct"
+    "corvale-002": "qwen2.5:0.5b-instruct",
+    "corvale-003": "qwen2.5:7b-instruct"
   }
 }
 ```

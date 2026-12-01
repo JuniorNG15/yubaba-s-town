@@ -69,6 +69,7 @@ def creer_habitants_depuis_config(config: dict) -> list:
         ]
 
     habitants = []
+    laya_url = config.get("laya_url") or os.environ.get("LAYA_URL")
     for i, p in enumerate(profils):
         h = creer_habitant(
             identifiant=p.get("id", f"corvale-{i+1:03d}"),
@@ -85,6 +86,7 @@ def creer_habitants_depuis_config(config: dict) -> list:
             model_tier=p.get("model_tier", "1B"),
             position=tuple(p.get("position", (0.0, 0.0))),
             zone=p.get("zone", "centre"),
+            laya_url=laya_url,
         )
         habitants.append(h)
     return habitants
@@ -166,7 +168,9 @@ def main():
                 print(f"Tour {tour} ({monde.sim_time_str}): SIR={sir}, "
                       f"appels_S1={monde.stats['appels_s1']}, "
                       f"appels_S2={monde.stats['appels_s2']}, "
-                      f"replis_S2={monde.stats['replis_s2']}")
+                      f"replis_S2={monde.stats['replis_s2']}, "
+                      f"Laya={monde.stats['appels_laya']}, "
+                      f"replis_Laya={monde.stats['replis_laya']}")
 
     # Récupération des mesures CodeCarbon
     mesure_run = tracker_run.mesure

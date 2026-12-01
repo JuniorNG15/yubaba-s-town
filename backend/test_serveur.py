@@ -136,7 +136,7 @@ class APITests(unittest.TestCase):
             with self.subTest(affectations=affectations):
                 self.assertEqual(self.request("POST", "/api/start", {"affectations": affectations})[0], 400)
         self.kafka.assert_not_called()
-        affectations = {"corvale-008": "qwen2.5:3b-instruct"}
+        affectations = {"corvale-008": "qwen2.5:7b-instruct"}
         code, result = self.request("POST", "/api/start", {
             "nombre_agents": 8, "affectations": affectations, "relations_individuelles": True,
             "economie_fermetures": True,

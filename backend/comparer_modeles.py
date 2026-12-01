@@ -23,7 +23,7 @@ from experiences import ecrire_csv
 from validation_llm import api
 
 ROOT = Path(__file__).resolve().parents[1]
-MODELES = ('qwen2.5:1.5b-instruct', 'qwen2.5:3b-instruct')
+MODELES = ('qwen2.5:0.5b-instruct', 'qwen2.5:7b-instruct')
 VARIANTES = ('reference', 'lieux_inverse', 'documents_inverse')
 GRILLE = {
     'coherence_choix_raison': 'coherent / contradiction_explicite / justification_insuffisante / non_evaluable',

@@ -77,6 +77,8 @@ VALIDATORS = {
     "relations_individuelles": lambda v: type(v) is bool,
     "economie_fermetures": lambda v: type(v) is bool,
     "decisions_sur_evenement": lambda v: type(v) is bool,
+    "archi": lambda v: v in ("unique", "routeur"),
+    "laya_url": lambda v: isinstance(v, str) and 0 < len(v.strip()) <= 512,
 }
 
 

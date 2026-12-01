@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import math
+import os
 import random
 from dataclasses import dataclass, field
 from typing import Any
@@ -47,6 +48,9 @@ LIEUX_POSITIONS = {
 # Portée de perception physique (mètres) — identique pour tous les agents
 PORTEE_PHYSIQUE = 50
 
+# Endpoint HTTP du service Laya (routeur décisionnel S1/S2).
+LAYA_URL_DEFAUT = "http://localhost:8081/decider"
+
 
 @dataclass
 class Habitant:
@@ -75,6 +79,7 @@ class Habitant:
     system1: Systeme1 | None = None
     system2: Systeme2 | None = None
     routeur: RouteurDecision | None = None
+    derniere_routeur_trace: dict = field(default_factory=dict)
 
     def portee(self) -> float:
         return PORTEE_PHYSIQUE
@@ -114,6 +119,7 @@ def creer_habitant(
     position: tuple[float, float] = (0.0, 0.0),
     zone: str = "centre",
     llm_client=None,
+    laya_url: str | None = None,
 ) -> Habitant:
     h = Habitant(
         id=identifiant,
@@ -132,11 +138,12 @@ def creer_habitant(
         zone=zone,
     )
     # Assignation des composants IA selon le tier
-    modele_s1 = "qwen2.5:1.5b-instruct"
+    modele_s1 = "qwen2.5:0.5b-instruct"
     modele_s2 = "qwen2.5:7b-instruct"
     h.system1 = Systeme1(modele=modele_s1, llm_client=llm_client)
     h.system2 = Systeme2(modele=modele_s2, llm_client=llm_client)
-    h.routeur = RouteurDecision()
+    # Le routage S1/S2 passe par le service Laya (HTTP POST /decider, port 8081).
+    h.routeur = RouteurDecision(laya_url=laya_url or os.environ.get("LAYA_URL", LAYA_URL_DEFAUT))
     return h
 
 
@@ -168,6 +175,8 @@ class Monde:
             "appels_s1": 0,
             "appels_s2": 0,
             "replis_s2": 0,
+            "appels_laya": 0,
+            "replis_laya": 0,
             "tokens_entree": 0,
             "tokens_sortie": 0,
         }
@@ -233,6 +242,7 @@ class Monde:
         """Phase de décision : chaque agent choisit son prochain lieu."""
         for h_id in self.ordre_habitants:
             h = self.habitants[h_id]
+            h.derniere_routeur_trace = {}
             if h.etat.etat == EtatSante.DETECTE_ISOLE and h.etat.est_grave():
                 # Agent grave : retiré, pas de décision
                 continue
@@ -249,6 +259,8 @@ class Monde:
                 "detail": detail,
                 "risque_percu": h.etat.etat.value,
                 "niveau_ia": "S1" if regle.startswith("R") else "S2",
+                "routeur_source": h.derniere_routeur_trace.get("source"),
+                "p_escalade": h.derniere_routeur_trace.get("p_escalade_oui"),
             }
             h.historique_decisions.append(dict(h.decision))
             evts.append({
@@ -259,6 +271,8 @@ class Monde:
                 "choix": choix,
                 "regle": regle,
                 "detail": detail,
+                "routeur_source": h.derniere_routeur_trace.get("source"),
+                "p_escalade": h.derniere_routeur_trace.get("p_escalade_oui"),
                 "sim_time": self._sim_time(),
             })
             if choix != h.lieu:
@@ -308,6 +322,11 @@ class Monde:
         )
 
         sortie = h.routeur.evaluer(ctx) if h.routeur else None
+        h.derniere_routeur_trace = dict(sortie.trace) if sortie else {}
+        if h.derniere_routeur_trace.get("source") == "laya":
+            self.stats["appels_laya"] += 1
+        elif h.derniere_routeur_trace:
+            self.stats["replis_laya"] += 1
 
         if sortie and sortie.niveau == NiveauDecision.S2 and h.system2:
             # Délibératif S2

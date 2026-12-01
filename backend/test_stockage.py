@@ -147,8 +147,8 @@ class StockageTests(unittest.TestCase):
         import llm
         import producteur_monde
 
-        petit = "qwen2.5:1.5b-instruct"
-        grand = "qwen2.5:3b-instruct"
+        petit = "qwen2.5:0.5b-instruct"
+        grand = "qwen2.5:7b-instruct"
         affectations = {"corvale-001": "regles", "corvale-002": petit, "corvale-003": grand}
         config = Path(self.tmp.name) / "demo.json"
         avancer = producteur_monde.MondeTemporel.avancer

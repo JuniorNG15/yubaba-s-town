@@ -55,12 +55,14 @@ class Contexte(BaseModel):
 class LayaRequest(BaseModel):
     contexte: Contexte
     questions: list[Question]
+    modele: str | None = None  # modèle délégué par le routeur Laya : "0.5B" | "7B" (architecture v1.1)
 
 
 class LayaResponse(BaseModel):
     escalade: dict[str, float]  # {"oui": 0.87, "non": 0.13}
     raison: dict[str, float]    # {"contradiction": 0.62, "enjeu": 0.28, ...}
     confiance_source: float     # 0.0 - 1.0
+    modele: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -187,6 +189,7 @@ async def decider(req: LayaRequest) -> LayaResponse:
         escalade=escalade,
         raison=raison,
         confiance_source=confiance,
+        modele=req.modele,
     )
 
 
