@@ -27,6 +27,7 @@ Si Laya est indisponible, un repli heuristique est utilisé.
 from __future__ import annotations
 
 import json
+import math
 import random
 import urllib.error
 import urllib.request
@@ -113,8 +114,13 @@ class LayaClient:
             )
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 reponse = json.load(r)
+            escalade = reponse["escalade"]
+            raison = reponse["raison"]
+            scores = [escalade["oui"], escalade["non"], reponse["confiance_source"], *raison.values()]
+            if not all(type(s) in (int, float) and math.isfinite(s) and 0 <= s <= 1 for s in scores):
+                raise ValueError("Scores Laya invalides")
             self.disponible = True
-            return reponse
-        except (urllib.error.URLError, urllib.error.HTTPError, OSError, TimeoutError, json.JSONDecodeError, ValueError):
+            return {**reponse, "_source": "laya"}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.disponible = False
             return self._appel_heuristique(contexte, questions)

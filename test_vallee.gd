@@ -11,7 +11,7 @@ func verifier(condition: bool, nom: String) -> void:
 
 func tester() -> void:
 	var vallee = instancier_vallee()
-	var historique = load("res://main.tscn").instantiate()
+	var historique = load("res://scenes/archives/village_historique.tscn").instantiate()
 	for scene in [vallee,historique]:
 		scene.run_filtre = RUN
 		root.add_child(scene)

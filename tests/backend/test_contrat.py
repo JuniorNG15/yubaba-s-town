@@ -5,7 +5,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from backend.contrat import envelopper, valider
+from simulation.core.contrat import envelopper, valider
 
 
 def test_envelopper_generer_sim_time_par_defaut():

@@ -15,7 +15,7 @@ func _initialize() -> void:
 func mesurer() -> void:
 	seed(42)
 	var debut := Time.get_ticks_usec()
-	var village = load("res://main.tscn").instantiate()
+	var village = load("res://scenes/archives/village_historique.tscn").instantiate()
 	village.run_filtre = RUN
 	root.add_child(village)
 	for ligne in FileAccess.get_file_as_string(JOURNAL).split("\n", false):

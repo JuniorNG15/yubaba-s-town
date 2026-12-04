@@ -13,7 +13,7 @@ func tester() -> void:
 	zone.run_filtre = RUN
 	root.add_child(zone)
 	zone.set_process(false)
-	var historique = load("res://main.tscn").instantiate()
+	var historique = load("res://scenes/archives/village_historique.tscn").instantiate()
 	historique.run_filtre = RUN
 	root.add_child(historique)
 	historique.set_process(false)

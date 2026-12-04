@@ -41,7 +41,7 @@ Résultat attendu : `KAFKA_PRET evenements-monde-v1 (1 partition)`, puis
 powershell -NoProfile -ExecutionPolicy Bypass -File .\lancer_mvp.ps1 -Mode Direct
 ```
 
-Ou ouvrir `project.godot` dans Godot puis appuyer sur F6/F5 selon la scène ouverte.
+Dans l’éditeur Godot, ouvrir `project.godot` et appuyer sur **F5** pour lancer le village MVP. **F6** lance uniquement la scène ouverte dans l’éditeur. La scène historique se trouve dans `scenes/archives/village_historique.tscn`.
 Dans l'onglet **Simulation**, choisir **Règles**, 7 habitants et le mode
 **Synchrone**, puis cliquer sur **Démarrer**. Les deux ouvriers Oren et Silan
 commencent infectés. L'onglet **Intervenir** permet de diffuser un message.
@@ -68,8 +68,8 @@ Le fichier JSON du producteur et la requête `POST /api/start` acceptent le cham
 {
   "affectations": {
     "corvale-001": "regles",
-    "corvale-002": "qwen2.5:0.5b-instruct",
-    "corvale-003": "qwen2.5:7b-instruct"
+    "corvale-002": "qwen2.5:1.5b-instruct",
+    "corvale-003": "qwen2.5:3b-instruct"
   }
 }
 ```
