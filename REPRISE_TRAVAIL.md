@@ -1,5 +1,102 @@
 # Reprise du travail — yubaba's-town
 
+## Feuille de route sociale
+
+- **Santé étendue · discussions V2** accepte les affectations individuelles Règles ou Ollama. Le mode reste synchrone et les habitants sans affectation utilisent les règles. L’isolement prévaut sur un appel de modèle.
+
+- [Suivi et tests manuels](docs/mvp/ROADMAP_SIMULATION.md). Étapes 1 à 4 validées par le passage à la suite. Étape 5 livrée pour validation.
+- **Formulation Ollama (essai limité)** varie la question de provenance au premier relais d’une rumeur. Le mode est désactivé par défaut. Le test réel Qwen 1,5B a répondu en 7,2 s et les tests vérifient que les événements métier restent identiques.
+- L’onglet **Rumeurs** relie les injections aux relais, à la variation de croyance enregistrée pendant l’échange et aux décisions dont le lien a été établi. Sélectionner un relais ouvre la discussion correspondante.
+- Dans les modes de santé étendue, le réglage **Tomas tient son étal** rend son objectif actif. Le choix et la mesure du risque apparaissent dans sa fiche.
+- Dans les modes V2 manuels, un habitant peut rappeler une conclusion antérieure sur le même sujet. Godot ouvre l’échange cité. Le test de rejeu vérifie l’identité de l’auditeur, le sujet, le tour et la conclusion.
+
+- L’onglet Discussions affiche également les répliques simples des modes Historique, Santé étendue expérimentale et Laya. Le run manuel Laya avait enregistré 70 conversations de ce type.
+
+## Version intégrée à la racine
+
+- La branche locale `main` reprend la version intégrée validée à `0945cb4`. Ouvrir le `project.godot` à la racine et lancer l’API depuis ce même dossier. Le dossier de travail isolé n’est plus nécessaire pour lancer la version améliorée.
+- Les fichiers locaux non suivis qui entraient en collision ont été conservés sous `.godot/avant-fusion-20261202-163212`. La mise à jour est locale.
+
+## Intégration phase 6
+
+- Les 105 tests Python, les neuf tests Godot et les quatre empreintes scientifiques passent. Les modes déterministes sont reproductibles sur cinq graines avec 12 habitants et 40 tours.
+- Le rejeu économique à 960 × 600 a terminé deux cycles sur Intel Iris Xe avec un P95 de 35,4 ms. Les deux essais Ollama ont appliqué chacun deux décisions. La latence et la cohérence des justifications restent des limites de ce mode expérimental.
+- Le [rapport de validation](docs/mvp/VALIDATION_INTEGRATION.md) présente les mesures, les limites et les repères pour retrouver les jalons. La branche est prête pour revue avant fusion.
+
+## Intégration phase 5
+
+- Le mode **Routeur Laya · expérimental** appelle le service heuristique de la PR et utilise Ollama pour les destinations d’Ilse. Les modèles installés sont Qwen 1,5B en S1 et 3B en S2. Le journal indique la route, le modèle, les documents, le succès et les replis.
+- Le test complet Godot → API → Laya/Ollama/pgvector → Kafka → Godot a appliqué deux réponses Qwen, en 22,8 s et 19,2 s. La seconde décision a reçu le document D02. Le journal de 56 événements passe le rejeu. La cohérence entre la justification et la destination reste à évaluer.
+- BM25 a obtenu 30 résultats pertinents sur 43 et pgvector 26 sur 49, avec le même corpus daté et les mêmes questions. BM25 est présélectionné et sert de repli au mode vectoriel. Les 105 tests Python, le test du tableau de bord et le rejeu MVP passent.
+- [Lancement et limites du mode Laya](docs/mvp/LAYA_RAG.md). La validation comparative finale relève de la phase 6.
+
+## Intégration phase 4
+
+- Le consommateur facultatif `backend.analyse_kafka` projette le flux direct du jeu vers cinq topics d’analyse et PostgreSQL. Godot garde son topic ordonné. Le JSONL reste la source de rejeu.
+- Le test réel du run V2 expérimental de 35 tours a produit 36 instantanés PostgreSQL, 1 454 événements de croyance ou confiance, 243 discussions, 52 événements sanitaires et 13 interventions ou annonces. La seconde lecture n’a ajouté aucun message aux topics d’essai. Les 102 tests Python et le rejeu Godot du MVP passent.
+- [Démarrage, topics et requête PostgreSQL](docs/mvp/ANALYSES_KAFKA.md). Prochaine étape, raccorder et vérifier Laya, Qwen et le RAG vectoriel.
+
+## Intégration phase 3
+
+- **Santé étendue · discussions V2** combine les rencontres spontanées, les rumeurs à provenance unique et les états sanitaires détaillés. Les modes historiques, les démonstrations et le mode sanitaire expérimental restent sélectionnables.
+- Une observation citée provient d’un souvenir daté de symptômes visibles dans le même lieu. Le rejeu vérifie la correspondance avec le souvenir antérieur. Les cas asymptomatiques et exposés ne génèrent pas d’observation de symptômes.
+- Le calcul causal conserve les effets des bulletins, annonces et interventions communes aux deux scénarios de décision. Une obligation d’isolement prévaut sur l’influence d’une discussion.
+- L’essai Godot headless → API → Kafka → Godot sur 35 tours a affiché 243 discussions, 10 relais de la rumeur injectée, 112 citations d’observations et un changement des destinations admissibles. Le test rejette une preuve dont le texte ne correspond plus au souvenir cité.
+- [Lancement et réglages](docs/mvp/LANCEMENT.md). La séparation des flux Kafka spécialisés et du stockage d’analyse relève de la phase 4.
+
+## Intégration phase 2
+
+- **Simulation → Mode de simulation → Santé étendue · expérimental** raccorde la machine à états sanitaire de la PR au parcours direct Godot. Les lieux et trajets utilisent le moteur déjà validé. Le moteur adapté complet reste disponible via Docker.
+- Godot affiche S, E, Ia, Is, D et R dans les badges et le détail sanitaire. Le produit et les tests de rejeu vérifient aussi les transitions et les compteurs détaillés. Le journal conserve la configuration réellement appliquée.
+- Une nouvelle tentative bornée protège le remplacement de `progress.json` contre le verrou transitoire observé sur Windows pendant la lecture par l’API.
+- Le test de bout en bout Godot headless → API → Kafka → Godot a projeté toutes les transitions sur 35 tours. Le rejeu a vérifié 2 897 événements et le bilan final de 3 sains, 3 isolés et 6 guéris. La suite Python passe avec 99 tests et le rejeu Godot du MVP passe.
+- Le mode expérimental utilise les règles synchrones. Le raccord des discussions V2 et de leur influence comportementale au modèle sanitaire étendu relève de la phase 3.
+
+## Intégration phase 1
+
+- Branche `integration/phase-1` issue de `c6e7ca7`, avec la sauvegarde locale `a6e0041` du V2. Le travail d’intégration est isolé sous `.godot/integration-phase-1` dans le dépôt principal.
+- Le direct Godot retrouve `MondeAgents`, le contrat numérique par tour et les modèles historiques. Le tableau de bord réunit l’onglet Démarrage de la PR et les commandes, réglages et discussions du V2. Les commandes réservées au moteur adapté seront raccordées au prochain jalon.
+- Le moteur adapté et son contrat à horloge textuelle sont sous `simulation/core/`. Docker conserve son point d’entrée et utilise `requirements-adaptees.txt`. Le direct local continue avec la dépendance Kafka de `requirements.txt`.
+- Vérification de bout en bout en mode Godot headless. L’interface a démarré un run V2 de 12 habitants, envoyé une rumeur, affiché sa propagation et reçu la fin du run. Le journal complet de 3 005 événements passe le vérificateur de rejeu. Les quatre empreintes scientifiques du ZIP de soutenance concordent.
+- [Lancement et modes disponibles](docs/mvp/LANCEMENT.md). Prochaine étape, raccorder le moteur sanitaire adapté à l’API en mode expérimental.
+
+## Lisibilité de l’interface
+
+- Les intitulés des sélecteurs ne déterminent plus la largeur du tableau de bord. Le contenu détaillé des discussions revient à la ligne dans l’onglet défilant. Les courbes sont intégrées à l’onglet Bilan pour libérer la zone de texte à gauche.
+- Le test Godot à 960 × 600 vérifie les limites horizontales du panneau sur une longue référence de preuve et la visibilité des courbes uniquement dans Bilan.
+
+## Rythme et rencontres spontanées en V2
+
+- La pause serveur entre les tours V2 est réglable de 0,5 à 10 secondes depuis Godot, avec 2 secondes par défaut. Le délai du producteur était de 0,15 seconde auparavant.
+- En V2 manuel, une nouvelle graine est proposée à chaque lancement. La graine est visible et peut être fixée pour répéter la partie. Les partenaires sont tirés parmi les habitants du même lieu public, indépendamment de leur opinion. Les deux préréglages de démonstration gardent leur graine fixe.
+- L’onglet Discussions compte les échanges reçus et peut afficher le plus récent à la fin de chaque tour. La sélection d’un échange passé suspend ce suivi.
+
+## Fréquence des interactions V2
+
+- En mode manuel, un habitant peut écouter deux interlocuteurs différents au même tour dans un lieu public. Le second échange privilégie une hypothèse différente lorsque le groupe le permet et intervient si le premier n’a pas déjà révisé une croyance. Les démonstrations conservent leur rythme reproductible.
+- Les réponses expriment un accord nuancé ou une objection selon l’hypothèse préférée de l’auditeur. L’onglet Discussions affiche la position et propose un accès à la dernière discussion.
+
+## Sélecteur d’habitants au repos
+
+- L’entrée « Habitants » est présente dès la création du menu. Le rafraîchissement sélectionne uniquement un index valide. Le test MVP vérifie l’état initial à vide et passe sans erreur d’index.
+
+## Généralisation des discussions V2
+
+- En V2, tous les échanges déclenchés dans un lieu public deviennent des discussions structurées. Le mode manuel garde la population choisie et relaie les rumeurs entre habitants en conservant leur provenance. Le mode historique reste disponible et ses sorties sont préservées.
+- La démonstration de la graine 3698 inclut désormais 148 discussions sur 40 tours. Le débat à trois reste au tour 24. Au tour 25, Tomas choisit le marché avec l’objection et le puits sans celle-ci.
+
+## Social V2 L01
+
+- Mode historique par défaut. Le mode V2 propose une discussion déterministe au marché entre Tomas, Mara et Ilse, avec une rumeur identifiable, une observation du moteur, une objection et une trace causale dans l’onglet **Discussions**.
+- La graine 3698 fait apparaître le débat au tour 24. L’objection change les destinations admissibles au tour 25. Tomas va au marché dans les deux démonstrations. Le scénario fonctionne sans Ollama.
+- Publication et stockage validés sur un topic Kafka et une base d’essai isolés. Le journal publié a été projeté dans Godot headless. Les quatre empreintes des archives contenues dans le ZIP de soutenance correspondent aux références.
+- [Lancement et résultats des variantes](docs/mvp/SOCIAL_V2_L01.md). Vérification interactive et profilage du temps d’image sur Iris Xe à réaliser. Les lots suivants restent distincts.
+
+## Archivage de la scène historique — 30 novembre 2026
+
+- L’ancienne scène racine est désormais dans `scenes/archives/village_historique.tscn`. Son contenu est identique à celui de `main.tscn`. Les tests comparatifs de rejeu et le script historique de mesure ciblent le nouveau chemin.
+- Le point d’entrée Godot reste `scenes/world/yubaba_mvp.tscn`. **F5** lance le MVP. **F6** lance la scène ouverte dans l’éditeur, y compris la scène archivée si elle a été ouverte volontairement.
+
 ## Modèles, routeur Laya et écran de démarrage — 1er décembre 2026
 
 - Modèles alignés sur l'architecture de base : retrait du 1B ; choix par habitant limités à `regles`, `qwen2.5:0.5b-instruct` (0,5B) et `qwen2.5:7b-instruct` (7B). `backend/affectations.py`, `backend/llm.py`, `backend/monde.py`, `simulation/agents/system1.py`, `tools/valider_mvp_direct.py`, README et tests suivent. Les documents archivés restent intacts.

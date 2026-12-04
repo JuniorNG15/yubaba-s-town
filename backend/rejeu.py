@@ -11,11 +11,22 @@ if __package__:
 else:
     from contrat import valider
 
+TRANSITIONS_SANITAIRES = {
+    "S": {"E"}, "E": {"Ia", "Is"}, "Ia": {"R"}, "Is": {"D", "R"}, "D": {"R"}, "R": set(),
+}
+
+
+def projeter_etat(etat):
+    return etat if etat in ("S", "R") else "I"
+
 
 def verifier(events, run_id):
     if not events:
         raise ValueError('Run absent ou vide')
     agents, ids, courbe = {}, set(), []
+    sante = {}
+    observations = {}
+    discussions = {}
     pertes = {}
     temps = -1
     for sequence, e in enumerate(events):
@@ -31,11 +42,51 @@ def verifier(events, run_id):
             if aid in agents or p.get('etat') not in ('S', 'I', 'R'):
                 raise ValueError('Initialisation SIR invalide')
             agents[aid] = p['etat']
+            if "etat_sanitaire" in p:
+                etat = p["etat_sanitaire"]
+                if etat not in TRANSITIONS_SANITAIRES or projeter_etat(etat) != agents[aid]:
+                    raise ValueError("Initialisation sanitaire détaillée invalide")
+                sante[aid] = etat
         elif typ in ('contamination', 'guerison'):
             avant, apres = ('S', 'I') if typ == 'contamination' else ('I', 'R')
             if agents.get(aid) != avant:
                 raise ValueError('Transition SIR invalide')
             agents[aid] = apres
+        elif typ == "etat_sanitaire":
+            avant, apres = p.get("etat_avant"), p.get("etat_sanitaire")
+            if (aid not in sante or sante[aid] != avant
+                    or apres not in TRANSITIONS_SANITAIRES[avant] or projeter_etat(apres) != agents[aid]):
+                raise ValueError("Transition sanitaire détaillée invalide")
+            sante[aid] = apres
+        elif typ == "souvenir" and "observation" in p:
+            observation = p["observation"]
+            if (p.get("genre") != "vu_malade" or aid not in sante
+                    or not isinstance(observation, dict)
+                    or sante.get(observation.get("habitant_observe_id")) is None):
+                raise ValueError("Souvenir sanitaire invalide")
+            observations[(aid, observation.get("provenance"))] = (temps, p["detail"], observation)
+        elif typ == "discussion_sociale":
+            reprise = p.get("reprise")
+            if reprise is not None:
+                if not isinstance(reprise, dict):
+                    raise ValueError("Rappel de discussion invalide")
+                precedent = discussions.get(reprise.get("discussion_id"))
+                if (precedent is None or precedent["tour"] >= temps
+                        or precedent["agent"] != aid or precedent["sujet"] != p.get("sujet")
+                        or any(reprise.get(cle) != precedent[cle]
+                               for cle in ("tour", "sujet", "interlocuteur", "conclusion"))):
+                    raise ValueError("Rappel sans discussion antérieure correspondante")
+            if p.get("discussion_id") and p.get("actes") and p.get("participants"):
+                discussions[p["discussion_id"]] = dict(tour=temps, agent=aid, sujet=p.get("sujet"),
+                    interlocuteur=p["participants"][0]["nom"], conclusion=p["actes"][-1]["texte"])
+            for preuve in p.get("preuves", []):
+                observation = preuve.get("observation")
+                if observation is None:
+                    continue
+                attendu = observations.get((preuve.get("origine"), preuve.get("provenance")))
+                if (attendu != (preuve.get("tour"), preuve.get("texte"), observation)
+                        or preuve["tour"] >= temps):
+                    raise ValueError("Preuve sans souvenir sanitaire antérieur correspondant")
         elif typ == 'manque_a_gagner':
             perte, cumul = p.get('perte'), p.get('cumul')
             if (aid not in agents or type(perte) is not int or perte <= 0
@@ -46,6 +97,11 @@ def verifier(events, run_id):
         if typ == 'indicateurs':
             if any(p.get(s) != sir[s] for s in 'SIR'):
                 raise ValueError('Indicateurs SIR incohérents')
+        if typ in ("indicateurs", "run_fin") and (sante or "sante_detaillee" in p):
+            comptes = {etat: list(sante.values()).count(etat) for etat in TRANSITIONS_SANITAIRES}
+            if (sante.keys() != agents.keys() or p.get("sante_detaillee") != comptes
+                    or any(projeter_etat(etat) != agents[aid] for aid, etat in sante.items())):
+                raise ValueError("Bilan sanitaire détaillé incohérent")
         if typ == 'tour_fin':
             courbe.append({'tour': temps, **sir})
         if typ == 'run_fin':

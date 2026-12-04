@@ -9,8 +9,8 @@ const NOMS_HABITANTS := ["Mara", "Tomas", "Ilse", "Bram", "Noa", "Oren", "Silan"
 const OPTIONS_DECISION := {
 	"": "Par défaut",
 	"regles": "Règles",
-	"qwen2.5:0.5b-instruct": "Modèle 0,5B (tous)",
-	"qwen2.5:7b-instruct": "Modèle 7B (tous)",
+	"qwen2.5:1.5b-instruct": "Qwen 1,5B",
+	"qwen2.5:3b-instruct": "Qwen 3B",
 }
 # Profils prédéfinis du backend (backend/monde.py + Oren/Silan dans monde_unifie.py).
 const PROFILS_VILLAGE := [
@@ -57,7 +57,6 @@ var graine := SpinBox.new()
 var tours := SpinBox.new()
 var mode := OptionButton.new()
 var strategie := OptionButton.new()
-var archi := OptionButton.new()
 var habitant := OptionButton.new()
 var decision_habitant := OptionButton.new()
 var defilement_affectations := ScrollContainer.new()
@@ -89,7 +88,8 @@ class Courbes extends Control:
 		var couleurs := [Color("88d8b7"), Color("f1a393"), Color("8dbeff"), Color("f6d08b"), Color("c8acf2")]
 		var cles := ["S", "I", "R", "accord", "exactitude"]
 		var police := ThemeDB.fallback_font
-		legende(police, ["Sains", "Infectés", "Guéris"], couleurs, 0, 23)
+		var actifs := "En cours" if not points.is_empty() and points.back().has("sante_detaillee") else "Infectés"
+		legende(police, ["Sains", actifs, "Guéris"], couleurs, 0, 23)
 		legende(police, ["Accord", "Exactitude"], couleurs, 3, 112)
 		for y in [34.0, 58.0, 82.0, 123.0, 147.0, 171.0]:
 			draw_line(Vector2(14, y), Vector2(size.x - 14, y), Color("304149"), 1)
@@ -174,6 +174,32 @@ func ajouter_onglet(titre: String, contenu_onglet: VBoxContainer) -> void:
 	contenu_onglet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	contenu_onglet.add_theme_constant_override("separation", 7)
 
+var scenario_social := OptionButton.new()
+var historique_social := OptionButton.new()
+var details_sociaux := Label.new()
+var discussions_sociales: Dictionary = {}
+var pause_tour := SpinBox.new()
+var graine_aleatoire := CheckBox.new()
+var suivre_discussions := CheckBox.new()
+var compteur_discussions := Label.new()
+var ouvrir_reprise := Button.new()
+var discussion_precedente := ""
+var choix_rumeur := OptionButton.new()
+var resume_rumeur := Label.new()
+var relais_rumeur := ItemList.new()
+var rumeurs_suivies: Dictionary = {}
+var indication_mode_social := Label.new()
+var rag_laya := OptionButton.new()
+var objectif_tomas := CheckBox.new()
+var dialogues_ollama := CheckBox.new()
+var bilan_laya := Label.new()
+var routages_laya := 0
+var decisions_laya_llm := 0
+var replis_routeur := 0
+const OPTION_SANTE_ETENDUE := 4
+const OPTION_SANTE_SOCIALE := 5
+const OPTION_LAYA := 6
+
 func _ready() -> void:
 	layer = 2
 	add_child(commande)
@@ -204,6 +230,95 @@ func _ready() -> void:
 	var bilan := VBoxContainer.new()
 	ajouter_onglet("Bilan", bilan)
 	construire_demarrage()
+	var jouer := Button.new()
+	jouer.text = "Jouer · santé étendue et discussions"
+	jouer.name = "Jouer"
+	colonne_demarrage.add_child(jouer)
+	colonne_demarrage.move_child(jouer, 0)
+	jouer.pressed.connect(func():
+		if not commandes_autorisees or actif or not action.is_empty():
+			return
+		scenario_social.select(OPTION_SANTE_SOCIALE)
+		actualiser_controles_mode()
+		envoyer("start", configuration()))
+	var experimenter := Button.new()
+	experimenter.text = "Expérimenter · choisir les réglages"
+	experimenter.name = "Experimenter"
+	colonne_demarrage.add_child(experimenter)
+	colonne_demarrage.move_child(experimenter, 1)
+	experimenter.pressed.connect(func(): onglets.current_tab = 1)
+	scenario_social.add_item("Historique")
+	scenario_social.add_item("V2 · intervention manuelle")
+	scenario_social.add_item("V2 · démonstration avec objection")
+	scenario_social.add_item("V2 · démonstration sans objection")
+	scenario_social.add_item("Santé étendue · expérimental")
+	scenario_social.add_item("Santé étendue · discussions V2")
+	scenario_social.add_item("Routeur Laya · expérimental")
+	var titre_social := Label.new()
+	titre_social.text = "Mode de simulation"
+	colonne.add_child(titre_social)
+	scenario_social.fit_to_longest_item = false
+	scenario_social.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	colonne.add_child(scenario_social)
+	indication_mode_social.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	colonne.add_child(indication_mode_social)
+	rag_laya.add_item("Aucun")
+	rag_laya.add_item("BM25")
+	rag_laya.add_item("Vectoriel")
+	rag_laya.select(1)
+	champ("Documents Laya", rag_laya)
+	objectif_tomas.text = "Tomas tient son étal"
+	objectif_tomas.button_pressed = true
+	colonne.add_child(objectif_tomas)
+	dialogues_ollama.text = "Formulation Ollama (essai limité)"
+	dialogues_ollama.tooltip_text = "Deux questions au maximum, lors des premiers relais de rumeurs."
+	colonne.add_child(dialogues_ollama)
+	var social := VBoxContainer.new()
+	ajouter_onglet("Discussions", social)
+	compteur_discussions.text = "0 discussion"
+	compteur_discussions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	social.add_child(compteur_discussions)
+	historique_social.fit_to_longest_item = false
+	historique_social.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	social.add_child(historique_social)
+	suivre_discussions.text = "Suivre les nouveaux échanges"
+	suivre_discussions.button_pressed = true
+	social.add_child(suivre_discussions)
+	var derniere_discussion := Button.new()
+	derniere_discussion.text = "Dernière discussion"
+	derniere_discussion.pressed.connect(func():
+		var index := historique_social.item_count - 1
+		if index >= 0:
+			historique_social.select(index)
+			afficher_discussion(index))
+	social.add_child(derniere_discussion)
+	ouvrir_reprise.text = "Voir l’échange précédent"
+	ouvrir_reprise.hide()
+	ouvrir_reprise.pressed.connect(func():
+		ouvrir_discussion(discussion_precedente))
+	social.add_child(ouvrir_reprise)
+	var rumeurs := VBoxContainer.new()
+	ajouter_onglet("Rumeurs", rumeurs)
+	choix_rumeur.fit_to_longest_item = false
+	choix_rumeur.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rumeurs.add_child(choix_rumeur)
+	resume_rumeur.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	resume_rumeur.text = "Injecte une rumeur dans Intervenir pour suivre sa propagation."
+	rumeurs.add_child(resume_rumeur)
+	relais_rumeur.custom_minimum_size.y = 150
+	rumeurs.add_child(relais_rumeur)
+	choix_rumeur.item_selected.connect(func(_index: int): afficher_rumeur())
+	relais_rumeur.item_selected.connect(func(index: int):
+		ouvrir_discussion(str(relais_rumeur.get_item_metadata(index))))
+	onglets.tab_changed.connect(func(index: int):
+		if onglets.get_tab_title(index) == "Rumeurs":
+			afficher_rumeur())
+	social.add_child(details_sociaux)
+	details_sociaux.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details_sociaux.text = "Les premiers échanges apparaîtront lorsque des habitants se rencontreront."
+	historique_social.item_selected.connect(func(index: int):
+		suivre_discussions.button_pressed = false
+		afficher_discussion(index))
 	champ("Habitants", agents)
 	agents.min_value = 7
 	agents.max_value = 200
@@ -214,9 +329,6 @@ func _ready() -> void:
 	strategie.add_item("Règles")
 	strategie.add_item("Hybride")
 	champ("Stratégie générale", strategie)
-	archi.add_item("Modèle unique pour tous")
-	archi.add_item("Routeur Laya (indépendants)")
-	champ("Architecture", archi)
 	var titre_affectations := Label.new()
 	titre_affectations.text = "Stratégie par habitant"
 	titre_affectations.add_theme_color_override("font_color", ACCENT)
@@ -240,6 +352,14 @@ func _ready() -> void:
 	champ("Graine", graine)
 	graine.max_value = 2147483647
 	graine.value = 42
+	graine_aleatoire.text = "Nouvelle graine à chaque partie V2 manuelle"
+	graine_aleatoire.button_pressed = true
+	colonne.add_child(graine_aleatoire)
+	champ("Pause entre les tours (s)", pause_tour)
+	pause_tour.min_value = 0.5
+	pause_tour.max_value = 10.0
+	pause_tour.step = 0.5
+	pause_tour.value = 2.0
 	champ("Tours", tours)
 	tours.min_value = 1
 	tours.max_value = 10000
@@ -276,6 +396,12 @@ func _ready() -> void:
 		bouton.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		boutons.add_child(bouton)
 		bouton.pressed.connect(injecter.bind("puits", float(v)))
+	courbes.custom_minimum_size.y = 186
+	courbes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bilan.add_child(courbes)
+	bilan_laya.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bilan_laya.hide()
+	bilan.add_child(bilan_laya)
 	for label in [delais, metriques, incidents]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bilan.add_child(label)
@@ -283,8 +409,8 @@ func _ready() -> void:
 	cout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bilan.add_child(cout)
 	incidents.add_theme_color_override("font_color", Color("ff9999"))
-	add_child(courbes)
-	courbes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scenario_social.item_selected.connect(func(_index: int): actualiser_controles_mode())
+	actualiser_controles_mode()
 	var minuterie := Timer.new()
 	minuterie.wait_time = 2
 	minuterie.timeout.connect(interroger)
@@ -308,7 +434,7 @@ func champ(titre: String, controle: Control, parent: VBoxContainer = null) -> vo
 
 func construire_demarrage() -> void:
 	var titre_village := Label.new()
-	titre_village.text = "Village prédéfini — 7 habitants"
+	titre_village.text = "Village · 7 profils de base"
 	titre_village.add_theme_color_override("font_color", ACCENT)
 	colonne_demarrage.add_child(titre_village)
 	village_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -342,6 +468,8 @@ func construire_demarrage() -> void:
 		politique_ctrl.add_item(POLITIQUES[cle])
 		politique_ctrl.set_item_metadata(politique_ctrl.item_count - 1, cle)
 	politique_ctrl.select(POLITIQUES.keys().find("marche2"))
+	politique_ctrl.fit_to_longest_item = false
+	politique_ctrl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	champ("Politique", politique_ctrl, colonne_demarrage)
 	var titre_metriques := Label.new()
 	titre_metriques.text = "Métriques backend"
@@ -351,16 +479,45 @@ func construire_demarrage() -> void:
 	metriques_demarrage.text = "En attente des données du backend…"
 	colonne_demarrage.add_child(metriques_demarrage)
 
+func actualiser_controles_mode() -> void:
+	var etendu := scenario_social.selected in [OPTION_SANTE_ETENDUE, OPTION_SANTE_SOCIALE]
+	var mode_v2 := scenario_social.selected in [1, 2, 3, OPTION_SANTE_SOCIALE]
+	var laya := scenario_social.selected == OPTION_LAYA
+	var demonstration := scenario_social.selected in [2, 3]
+	indication_mode_social.text = (
+		"Règles synchrones · 7 habitants · 40 tours · graine 3698 · paramètres sanitaires de référence."
+		if demonstration else "Règles synchrones · états sanitaires étendus." if etendu else "Règles synchrones.")
+	if laya:
+		indication_mode_social.text = "Routage S1/S2 pour Ilse. Les autres habitants utilisent les règles."
+	elif scenario_social.selected == OPTION_SANTE_SOCIALE:
+		indication_mode_social.text = "Règles par défaut. Choisis un modèle pour les habitants de ton choix."
+	indication_mode_social.visible = mode_v2 or etendu or laya
+	mode.disabled = mode_v2 or etendu or laya
+	strategie.disabled = mode_v2 or etendu or laya
+	decision_habitant.disabled = mode_v2 or etendu or laya
+	if scenario_social.selected == OPTION_SANTE_SOCIALE:
+		decision_habitant.disabled = false
+	rag.disabled = mode_v2 or etendu or laya
+	rag_laya.get_parent().visible = laya
+	objectif_tomas.visible = etendu
+	dialogues_ollama.visible = mode_v2 and not demonstration
+	graine_aleatoire.visible = mode_v2 and not demonstration
+	pause_tour.editable = true
+	var description := "Le mode choisi fixe ces paramètres pour conserver une expérience comparable."
+	for controle in [mode, strategie, decision_habitant, rag]:
+		controle.tooltip_text = description if controle.disabled else ""
+	for controle in [agents, graine, tours, beta_ctrl, gamma_ctrl, delai_ctrl]:
+		controle.editable = not demonstration
+	politique_ctrl.disabled = demonstration
+
 func disposer() -> void:
 	var taille := get_viewport().get_visible_rect().size
-	var largeur := clampf(taille.x * 0.29, 270, 345)
-	var largeur_gauche := clampf(taille.x * 0.285, 245, 360)
+	var largeur := minf(clampf(taille.x * 0.32, 270, 360), taille.x - 24)
+	var largeur_gauche := minf(clampf(taille.x * 0.285, 245, 360), maxf(0, taille.x - largeur - 36))
 	panneau.position = Vector2(taille.x - largeur - 12, 12)
 	panneau.size = Vector2(largeur, taille.y - 24)
-	courbes.position = Vector2(12, taille.y - 198)
-	courbes.size = Vector2(largeur_gauche, 186)
 	var fiche_position := Vector2(12, 216)
-	var fiche_taille := Vector2(largeur_gauche, maxf(70, courbes.position.y - fiche_position.y - 12))
+	var fiche_taille := Vector2(largeur_gauche, maxf(0, taille.y - fiche_position.y - 12))
 	village.label_details.custom_minimum_size = Vector2.ZERO
 	for fiche in [village.panneau_details, village.panneau_conversations]:
 		fiche.position = fiche_position
@@ -408,12 +565,46 @@ func actualiser_recapitulatif() -> void:
 	defilement_affectations.custom_minimum_size.y = minf(4, lignes.size()) * recapitulatif.get_line_height() + 6
 
 func configuration() -> Dictionary:
-	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "archi": "routeur" if archi.selected == 1 else "unique", "rag": rag.button_pressed, "graine": int(graine.value), "tours": int(tours.value), "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
+	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "rag": rag.button_pressed, "graine": int(graine.value), "tours": int(tours.value)}
+	config.merge({"beta": beta_ctrl.value, "gamma": gamma_ctrl.value,
+		"delai_bulletin": int(delai_ctrl.value),
+		"politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected)),
+		"pause": pause_tour.value})
+	if scenario_social.selected == OPTION_LAYA:
+		config.merge({"routeur_laya": true, "rag_routage": ["aucun", "bm25", "vectoriel"][rag_laya.selected],
+			"agents_llm": ["Ilse"], "mode": "synchrone", "strategie": "regles", "rag": false,
+			"pause": pause_tour.value, "llm_timeout": 45.0}, true)
+		return config
+	if scenario_social.selected in [OPTION_SANTE_ETENDUE, OPTION_SANTE_SOCIALE]:
+		config.merge({"mode_sanitaire": "etendu", "mode": "synchrone",
+			"strategie": "regles", "rag": false, "pause": pause_tour.value,
+			"objectif_tomas": objectif_tomas.button_pressed}, true)
+		if scenario_social.selected == OPTION_SANTE_ETENDUE:
+			return config
+	if scenario_social.selected > 0:
+		config.merge({"mode_social": "social_v2", "mode": "synchrone",
+			"strategie": "regles", "rag": false, "pause": pause_tour.value}, true)
+		if scenario_social.selected in [2, 3]:
+			config["nombre_agents"] = 7
+			config["demonstration_sociale"] = "objection" if scenario_social.selected == 2 else "sans_objection"
+			config["graine"] = 3698
+			config["tours"] = 40
+			config.merge({"beta": 0.25, "gamma": 0.1, "delai_bulletin": 2, "politique": "marche2"}, true)
+		elif graine_aleatoire.button_pressed:
+			graine.value = randi_range(1, 2147483647)
+			config["graine"] = int(graine.value)
+		if scenario_social.selected in [1, OPTION_SANTE_SOCIALE] and dialogues_ollama.button_pressed:
+			config["dialogues_ollama"] = true
+		if scenario_social.selected != OPTION_SANTE_SOCIALE:
+			return config
 	if not affectations.is_empty():
 		var carte := {}
 		for numero in affectations:
 			carte["corvale-%03d" % numero] = affectations[numero]
 		config["affectations"] = carte
+		if scenario_social.selected == OPTION_SANTE_SOCIALE and carte.values().any(
+				func(choix: String) -> bool: return choix != "regles"):
+			config["llm_timeout"] = 45.0
 	return config
 
 func envoyer(route: String, charge: Dictionary) -> void:
@@ -490,6 +681,65 @@ func recevoir(e: Dictionary) -> void:
 	if e.has("sim_time"):
 		temps_simule = str(e["sim_time"])
 	match str(e.get("type", "")):
+		"injection":
+			enregistrer_rumeur(e)
+		"routage_laya":
+			routages_laya += 1
+			if e.get("decision_llm", false):
+				decisions_laya_llm += 1
+			if e.get("source") == "heuristique":
+				replis_routeur += 1
+			bilan_laya.text = "Routages %d · Décisions Qwen %d · Replis du routeur %d\n%s · %s · %s · RAG %s" % [
+				routages_laya, decisions_laya_llm, replis_routeur, e.get("habitant", ""),
+				e.get("niveau", ""), e.get("modele", ""), e.get("moteur_rag", "aucun")]
+			bilan_laya.text += "\nDernier choix · " + ("Qwen" if e.get("decision_llm", false)
+				else "Règles après appel Qwen" if e.get("appel_effectue", false) else "Règles, circuit Qwen indisponible")
+			bilan_laya.show()
+		"conversation", "discussion_sociale":
+			var historique := str(e["type"]) == "conversation"
+			var identifiant := str(e.get("discussion_id",
+				"conversation:%s" % e.get("event_id", historique_social.item_count)))
+			if not discussions_sociales.has(identifiant):
+				var noms: Array[String] = []
+				if historique:
+					noms.assign([str(e.get("avec", "")), str(e.get("habitant", ""))])
+				else:
+					for participant in e["participants"]:
+						noms.append(str(participant["nom"]))
+				var position := str(e.get("position_initiale", ""))
+				var suffixe := " · " + position if not position.is_empty() else ""
+				var noms_courts := ", ".join(noms)
+				if noms_courts.length() > 23:
+					noms_courts = noms_courts.left(22) + "…"
+				historique_social.add_item("T%s · %s%s" % [e["tour"], noms_courts, suffixe])
+				historique_social.set_item_metadata(historique_social.item_count - 1, identifiant)
+			discussions_sociales[identifiant] = e.duplicate(true)
+			if not historique:
+				for preuve in e.get("preuves", []):
+					var provenance := str(preuve.get("provenance", ""))
+					if preuve.get("type") == "rumeur" and rumeurs_suivies.has(provenance):
+						var echanges: Dictionary = rumeurs_suivies[provenance]["echanges"]
+						echanges[identifiant] = str(preuve.get("source", ""))
+			compteur_discussions.text = "%d discussions · dernier échange au tour %s" % [
+				historique_social.item_count, e["tour"]]
+			if historique_social.item_count == 1 or (not historique and e["participants"].size() == 3):
+				var index := historique_social.item_count - 1
+				historique_social.select(index)
+				afficher_discussion(index)
+		"tour_fin":
+			if onglets.get_tab_title(onglets.current_tab) == "Rumeurs":
+				afficher_rumeur()
+			if scenario_social.selected not in [2, 3] and suivre_discussions.button_pressed:
+				var index := historique_social.item_count - 1
+				if index >= 0 and index != historique_social.selected:
+					historique_social.select(index)
+					afficher_discussion(index)
+		"decision":
+			var suite: Dictionary = e.get("suite_sociale", {})
+			var identifiant := str(suite.get("discussion_id", ""))
+			if discussions_sociales.has(identifiant):
+				discussions_sociales[identifiant]["suite"] = suite
+				afficher_discussion(historique_social.selected)
 		"run_fin":
 			if fin_chronometre == 0:
 				fin_chronometre = Time.get_ticks_msec()
@@ -530,12 +780,17 @@ func recevoir(e: Dictionary) -> void:
 			if erreurs.size() > 5:
 				erreurs.pop_front()
 	var lignes: Array[String] = []
+	var sante: Dictionary = donnees.get("sante_detaillee", {})
+	if not sante.is_empty():
+		lignes.append("Sains %d · Guéris %d" % [int(sante.get("S", 0)), int(sante.get("R", 0))])
+		lignes.append("Exposés %d · Infectieux sans symptômes %d · Infectieux avec symptômes %d · Isolés %d" % [
+			int(sante.get("E", 0)), int(sante.get("Ia", 0)), int(sante.get("Is", 0)), int(sante.get("D", 0))])
 	for cle in ["accord", "exactitude", "contexte_commun", "rumeur", "confiance", "comportement", "contagion", "cumul"]:
 		if donnees.has(cle):
 			lignes.append("%s : %.2f" % [cle.capitalize().replace("_", " "), float(donnees[cle])])
 	metriques.text = "\n".join(lignes) + "\nAppels IA : %d · %d tokens · %.0f ms" % [appels, tokens, millisecondes]
 	var resume := ""
-	if donnees.has("S") or donnees.has("I") or donnees.has("R"):
+	if sante.is_empty() and (donnees.has("S") or donnees.has("I") or donnees.has("R")):
 		resume = "Sains %d · Infectés %d · Guéris %d\n" % [int(donnees.get("S", 0)), int(donnees.get("I", 0)), int(donnees.get("R", 0))]
 	metriques_demarrage.text = resume + "\n".join(lignes) + "\nAppels IA : %d · %d tokens · %.0f ms" % [appels, tokens, millisecondes]
 	if not temporel.is_empty():
@@ -552,6 +807,123 @@ func recevoir(e: Dictionary) -> void:
 					int(temporel.get("arret_terminees", 0))]
 	incidents.text = "\n".join(erreurs)
 
+func enregistrer_rumeur(e: Dictionary) -> void:
+	var id := str(e.get("id", ""))
+	if id.is_empty() or rumeurs_suivies.has(id) or e.get("cible") != "puits" or e.get("source") != "Utilisateur":
+		return
+	rumeurs_suivies[id] = {"injection": e, "echanges": {}}
+	var extrait := str(e.get("contenu", ""))
+	if extrait.length() > 24:
+		extrait = extrait.left(23) + "…"
+	choix_rumeur.add_item("T%s · %s" % [e["tour"], extrait])
+	choix_rumeur.set_item_metadata(choix_rumeur.item_count - 1, id)
+	if choix_rumeur.item_count == 1:
+		choix_rumeur.select(0)
+		afficher_rumeur()
+
+func nom_source_rumeur(id: String) -> String:
+	var habitant = village.habitants.get(id)
+	return habitant.nom if habitant != null else id
+
+func afficher_rumeur() -> void:
+	if choix_rumeur.selected < 0:
+		return
+	var id := str(choix_rumeur.get_item_metadata(choix_rumeur.selected))
+	var suivi: Dictionary = rumeurs_suivies[id]
+	var injection: Dictionary = suivi["injection"]
+	var destinataire := str(injection.get("destinataire_id", ""))
+	var premier := nom_source_rumeur(destinataire) if not destinataire.is_empty() else "Diffusion à tous les habitants"
+	var lignes: Array[String] = ["%s\nOrigine · %s · tour %s\nPremier envoi · %s" % [
+		injection["contenu"], injection["source"], injection["tour"], premier]]
+	var echanges: Dictionary = suivi["echanges"]
+	relais_rumeur.clear()
+	for identifiant in echanges:
+		var d: Dictionary = discussions_sociales[identifiant]
+		var source := nom_source_rumeur(echanges[identifiant])
+		var auditeur := str(d.get("habitant", ""))
+		var titre := "%s → %s" % [source, auditeur] if source != auditeur else auditeur + " · évaluation"
+		relais_rumeur.add_item("T%s · %s" % [d["tour"], titre])
+		relais_rumeur.set_item_metadata(relais_rumeur.item_count - 1, identifiant)
+		var variation := 100.0 * (float(d["apres"]) - float(d["avant"]))
+		lignes.append("T%s · %s · %+.2f points sur le puits" % [d["tour"], titre, variation])
+		var suite: Dictionary = d.get("suite", {})
+		var contributions: Dictionary = d.get("facteurs", {}).get("contributions", {})
+		if suite.get("causal", false) and not is_zero_approx(float(contributions.get(id, 0.0))):
+			lignes.append("Décision liée à l’échange · %s · %s" % [suite["choix"], suite["motif"]])
+	if echanges.is_empty():
+		lignes.append("Aucun relais enregistré pour cette rumeur.")
+	else:
+		lignes.append("Sélectionne un échange dans la liste pour ouvrir sa discussion.")
+	resume_rumeur.text = "\n\n".join(lignes)
+
+func ouvrir_discussion(identifiant: String) -> void:
+	for index in range(historique_social.item_count):
+		if historique_social.get_item_metadata(index) == identifiant:
+			suivre_discussions.button_pressed = false
+			onglets.current_tab = historique_social.get_parent().get_parent().get_index()
+			historique_social.select(index)
+			afficher_discussion(index)
+			return
+
+func afficher_discussion(index: int) -> void:
+	if index < 0:
+		return
+	var d: Dictionary = discussions_sociales[historique_social.get_item_metadata(index)]
+	var reprise: Dictionary = d.get("reprise", {})
+	discussion_precedente = str(reprise.get("discussion_id", ""))
+	ouvrir_reprise.visible = discussions_sociales.has(discussion_precedente)
+	if d.get("type") == "conversation":
+		var sujet_historique := "Hypothèse du puits" if d.get("message") == "puits" else "Transmission par contact"
+		details_sociaux.text = "Tour %s · %s · %s\n\n%s\n%s\n\n%s\n%s\n\nMessage %s" % [
+			d.get("tour", "?"), d.get("lieu", ""), sujet_historique,
+			d.get("avec", ""), d.get("texte", ""), d.get("habitant", ""), d.get("reponse", ""),
+			"accepté" if d.get("accepte", false) else "refusé"]
+		return
+	var sujet := "Hypothèse du puits" if d.get("sujet", "puits") == "puits" else "Transmission par contact"
+	var lignes: Array[String] = ["Tour %s · %s · %s" % [d["tour"], d["lieu"], sujet], "",
+		"Avant la discussion"]
+	if not reprise.is_empty():
+		lignes.insert(2, "Reprend un échange du tour %s avec %s." % [reprise["tour"], reprise["interlocuteur"]])
+	for p in d["participants"]:
+		var infos: Array = p["informations"]
+		lignes.append("%s · puits %.1f %% · contacts %.1f %%\n%s" % [p["nom"],
+			100 * float(p["puits"]), 100 * float(p["contact"]), ", ".join(infos) if not infos.is_empty() else "Aucune preuve citée déjà connue"])
+	lignes.append("")
+	for acte in d["actes"]:
+		lignes.append("%s · %s\n%s" % [acte["auteur"], acte["type"], acte["texte"]])
+	var formulation: Dictionary = d.get("formulation", {})
+	if not formulation.is_empty():
+		var resultat := "Variante choisie par Ollama" if formulation["statut"] == "ollama" else "Formulation standard après repli Ollama"
+		lignes.append("%s · %s · %.2f s" % [
+			resultat, formulation["modele"], float(formulation["ms"]) / 1000.0])
+	lignes.append("\nProvenance des preuves")
+	for preuve in d["preuves"]:
+		lignes.append("%s · tour %s · %s\n%s" % [preuve["type"], preuve["tour"], preuve["id"], preuve["texte"]])
+	var avant := float(d["avant"])
+	var apres := float(d["apres"])
+	lignes.append("\n%s · %.2f %% → %.2f %% (%+.2f points)" % [
+		d.get("habitant", "Tomas"), 100 * avant, 100 * apres, 100 * (apres - avant)])
+	var facteurs: Dictionary = d["facteurs"]
+	for provenance in facteurs["contributions"]:
+		lignes.append("%s · poids signé %+.4f" % [provenance, facteurs["contributions"][provenance]])
+	lignes.append("Confiance %.2f · objection %.2f · résistance %.2f · gain %.2f" % [
+		facteurs["confiance"], facteurs["objection"], facteurs["resistance"], facteurs["gain"]])
+	lignes.append(str(d["incertitude"]))
+	var suite: Dictionary = d.get("suite", {})
+	if not suite.is_empty():
+		lignes.append("\nDécision suivante · %s\n%s\n%s" % [
+			suite["choix"], suite["justification"], suite["motif"]])
+		if int(suite.get("autres_informations", 0)) > 0:
+			lignes.append("Les autres informations du tour sont prises en compte dans les deux scénarios.")
+		if suite.has("choix_sans"):
+			lignes.append("Sans l’effet de la discussion · %s (%s)" % [suite["choix_sans"], suite["regle_sans"]])
+		if suite.has("destinations"):
+			lignes.append("Destinations avec discussion · %s\nDestinations sans discussion · %s" % [
+				", ".join(suite["destinations"]), ", ".join(suite["destinations_sans"])])
+			if suite["causal"] and not suite["destination_modifiee"]:
+				lignes.append("Options modifiées, destination inchangée.")
+	details_sociaux.text = "\n".join(lignes)
+
 func actualiser_delais() -> void:
 	if not mesurer_delais_flux:
 		delais.text = "Délais réseau non mesurés en lecture locale"
@@ -566,6 +938,20 @@ func actualiser_delais() -> void:
 		"Délais moyens · réception %s\nAttente avant application %s" % [reception, application])
 
 func effacer() -> void:
+	rumeurs_suivies.clear()
+	choix_rumeur.clear()
+	relais_rumeur.clear()
+	resume_rumeur.text = "Injecte une rumeur dans Intervenir pour suivre sa propagation."
+	ouvrir_reprise.hide()
+	discussion_precedente = ""
+	routages_laya = 0
+	decisions_laya_llm = 0
+	replis_routeur = 0
+	bilan_laya.hide()
+	discussions_sociales.clear()
+	historique_social.clear()
+	compteur_discussions.text = "0 discussion"
+	details_sociaux.text = "Les premiers échanges apparaîtront lorsque des habitants se rencontreront."
 	donnees.clear()
 	temporel.clear()
 	courbes.points.clear()
