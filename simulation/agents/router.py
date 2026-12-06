@@ -54,6 +54,9 @@ class ContexteDecision:
     budget_s2_restant: int
     etat_sante: str
     plan_actuel: str
+    croyances: dict[str, float] = field(default_factory=dict)
+    seuil_escalade: float = 0.5
+    memoire: str = ""
 
 
 @dataclass
@@ -98,6 +101,9 @@ class RouteurDecision:
             "budget_s2_restant": contexte.budget_s2_restant,
             "etat_sante": contexte.etat_sante,
             "plan_actuel": contexte.plan_actuel,
+            "croyances": dict(contexte.croyances),
+            "seuil_escalade": contexte.seuil_escalade,
+            "memoire": contexte.memoire,
         }
 
         reponse = self.laya.evaluer(ctx_dict)
@@ -111,8 +117,9 @@ class RouteurDecision:
         motif_principal = max(raisons, key=raisons.get) if raisons else "routine"
         motif = _MOTIF_DE_RAISON.get(motif_principal)
 
-        # Règle de routage : escalade si oui > seuil ET budget disponible
-        escalade = (p_oui > self.SEUIL_ESCALADE) and (contexte.budget_s2_restant > 0)
+        # Règle de routage : escalade si oui > seuil personnel ET budget disponible
+        seuil = max(0.0, min(1.0, float(contexte.seuil_escalade)))
+        escalade = (p_oui > seuil) and (contexte.budget_s2_restant > 0)
 
         niveau = NiveauDecision.S2 if escalade else NiveauDecision.S1
         motif_final = motif if escalade else None
@@ -135,7 +142,10 @@ class RouteurDecision:
                 "raison_dominante": motif_principal,
                 "score_raison": raisons.get(motif_principal, 0.0),
                 "confiance_source": reponse.get("confiance_source", 0.5),
-                "seuil": self.SEUIL_ESCALADE,
+                "croyance_dominante": max(contexte.croyances, key=contexte.croyances.get)
+                if contexte.croyances else None,
+                "memoire_active": bool(contexte.memoire),
+                "seuil": seuil,
                 "budget_avant": contexte.budget_s2_restant,
                 "budget_apres": max(0, contexte.budget_s2_restant - (1 if escalade else 0)),
                 "escalade": escalade,

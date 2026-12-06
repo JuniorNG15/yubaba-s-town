@@ -49,6 +49,10 @@ class LayaClient:
         bulletin = contexte.get("bulletin_dispensaire")
         confiance = contexte.get("confiance_dispensaire", 0.5)
         budget = contexte.get("budget_s2_restant", 0)
+        croyances = contexte.get("croyances") or {}
+        dominante = max(croyances, key=croyances.get) if croyances else None
+        rumorale = bool(dominante in ("puits", "inventé") and croyances.get(dominante, 0) >= 0.5)
+        memoire = contexte.get("memoire")
 
         # Escalade : état non sain, bulletin, perception, confiance faible, budget
         p_oui = 0.0
@@ -61,6 +65,10 @@ class LayaClient:
         if confiance < 0.5:
             p_oui += 0.2
         if budget <= 0:
+            p_oui += 0.1
+        if rumorale:
+            p_oui += 0.2
+        if memoire:
             p_oui += 0.1
         p_oui = min(1.0, p_oui)
         p_non = 1.0 - p_oui
@@ -75,6 +83,10 @@ class LayaClient:
             raisons["enjeu"] = 0.6
         if confiance < 0.3:
             raisons["bascule_croyance"] = 0.4
+        if rumorale:
+            raisons["bascule_croyance"] = raisons.get("bascule_croyance", 0.0) + 0.5
+        if memoire:
+            raisons["reflexion_planifiee"] = raisons.get("reflexion_planifiee", 0.0) + 0.3
         if not raisons:
             raisons["routine"] = 0.5
 

@@ -29,8 +29,11 @@ from simulation.agents.router import (
 )
 from simulation.agents.system1 import ActionS1, Systeme1
 from simulation.agents.system2 import DecisionS2, Systeme2
+from simulation.agents.conversation import generer_echange
 from platform.kafka.sujets import SUJETS, nom_sujet
 from simulation.core.sobriete import CarbonTrackerRun, demarrer_metrics, get_metrics
+from simulation.agents.rag_vectoriel import VectorRAG, MemoireCollective
+from backend.llm import embedding
 
 MAISON = "Maison"
 LIEUX_PUBLICS = ["Marché", "École", "Atelier", "Dispensaire", "Puits"]
@@ -80,6 +83,7 @@ class Habitant:
     system2: Systeme2 | None = None
     routeur: RouteurDecision | None = None
     derniere_routeur_trace: dict = field(default_factory=dict)
+    dernier_souvenir: dict | None = None
 
     def portee(self) -> float:
         return PORTEE_PHYSIQUE
@@ -93,6 +97,55 @@ class Habitant:
         }
         return max(valeurs, key=valeurs.get)
 
+    def croyances(self) -> dict[str, float]:
+        return {
+            "contacts": self.croyance_contact,
+            "puits": self.croyance_puits,
+            "inventé": self.croyance_invente,
+        }
+
+    def ajuster_croyance(self, cible: str, delta: float) -> float:
+        """Ajuste une croyance (bornée 0–1) et retourne sa nouvelle valeur."""
+        attributs = {
+            "contacts": "croyance_contact",
+            "puits": "croyance_puits",
+            "inventé": "croyance_invente",
+        }
+        attribut = attributs.get(cible)
+        if attribut is None:
+            return 0.0
+        nouvelle = max(0.0, min(1.0, getattr(self, attribut) + delta))
+        setattr(self, attribut, nouvelle)
+        return nouvelle
+
+    def memoriser(self, entree: dict, limite: int = 100) -> None:
+        """Ajoute un souvenir, en gardant les plus importants et les plus récents."""
+        self.memoire.append(entree)
+        if len(self.memoire) > limite:
+            self.memoire.sort(
+                key=lambda m: (m.get("importance", 1), m.get("tour", 0)),
+                reverse=True,
+            )
+            del self.memoire[limite:]
+
+    def rappeler(self, tour_actuel: int, fenetre_tours: int = 7 * 48) -> dict | None:
+        """Rappelle le souvenir le plus saillant encore dans la fenêtre (7 jours simulés).
+
+        Chaque tour dure 30 minutes : 48 tours = 1 jour simulé. L'âge est exposé
+        en tours et en jours pour que la décision puisse en tenir compte.
+        """
+        if not self.memoire:
+            return None
+        recents = [
+            m for m in self.memoire
+            if 0 <= tour_actuel - m.get("tour", 0) <= fenetre_tours
+        ]
+        if not recents:
+            return None
+        m = max(recents, key=lambda x: (x.get("importance", 1), x.get("tour", 0)))
+        age = tour_actuel - m.get("tour", 0)
+        return {**m, "age_tours": age, "age_jours": round(age / 48.0, 2)}
+
     def peut_voir(self, autre: "Habitant") -> bool:
         """Règle physique : un agent ne voit que dans son rayon de perception."""
         if self.position == (0.0, 0.0) and autre.position == (0.0, 0.0):
@@ -101,6 +154,22 @@ class Habitant:
         dy = self.position[1] - autre.position[1]
         distance = math.hypot(dx, dy)
         return distance <= self.portee()
+
+
+MODELE_PETIT = "qwen2.5:0.5b-instruct"
+MODELE_GRAND = "qwen2.5:7b-instruct"
+
+
+def normaliser_tier(model_tier: str) -> str:
+    """Ramène les anciens libellés (1B/7B) aux tiers ``petit``/``grand``."""
+    tier = (model_tier or "").strip().casefold()
+    if "7b" in tier or tier in ("grand", "gros", "grand (7b)"):
+        return "grand"
+    return "petit"
+
+
+def modele_du_tier(model_tier: str) -> str:
+    return MODELE_GRAND if normaliser_tier(model_tier) == "grand" else MODELE_PETIT
 
 
 def creer_habitant(
@@ -115,7 +184,7 @@ def creer_habitant(
     seuil: float,
     habituels: list[str],
     budget_appels_s2: int = 5,
-    model_tier: str = "1B",
+    model_tier: str = "petit",
     position: tuple[float, float] = (0.0, 0.0),
     zone: str = "centre",
     llm_client=None,
@@ -137,9 +206,12 @@ def creer_habitant(
         position=position,
         zone=zone,
     )
-    # Assignation des composants IA selon le tier
-    modele_s1 = "qwen2.5:0.5b-instruct"
-    modele_s2 = "qwen2.5:7b-instruct"
+    # Assignation des composants IA selon le tier (petit 0,5B / grand 7B).
+    # S1 tourne avec le modèle attribué à l'agent ; S2 escalade toujours sur le grand modèle.
+    tier = normaliser_tier(model_tier)
+    h.model_tier = tier
+    modele_s1 = modele_du_tier(tier)
+    modele_s2 = MODELE_GRAND
     h.system1 = Systeme1(modele=modele_s1, llm_client=llm_client)
     h.system2 = Systeme2(modele=modele_s2, llm_client=llm_client)
     # Le routage S1/S2 passe par le service Laya (HTTP POST /decider, port 8081).
@@ -158,6 +230,12 @@ class Monde:
         graine: int = 42,
         delai_bulletin: int = 2,
         infectes_initiaux: list[str] | None = None,
+        llm_client=None,
+        conversation_active: bool = False,
+        modele_conversation: str = "qwen2.5:0.5b-instruct",
+        temperature_conversation: float = 0.7,
+        store=None,
+        run_id: str | None = None,
     ):
         self.rng = random.Random(graine)
         self.beta = beta
@@ -171,6 +249,14 @@ class Monde:
         self.dernier_bulletin = 0
         self.lieux_fermes: set[str] = set()
         self.evenements: list[dict] = []
+        self.llm_client = llm_client
+        self.conversation_active = conversation_active
+        self.modele_conversation = modele_conversation
+        self.temperature_conversation = temperature_conversation
+        self.store = store
+        self.run_id = run_id
+        self.rag = VectorRAG(store) if store is not None else None
+        self.memoire_collective = MemoireCollective(store) if store is not None else None
         self.stats = {
             "appels_s1": 0,
             "appels_s2": 0,
@@ -179,6 +265,10 @@ class Monde:
             "replis_laya": 0,
             "tokens_entree": 0,
             "tokens_sortie": 0,
+            "appels_conversation": 0,
+            "replis_conversation": 0,
+            "tokens_conversation_entree": 0,
+            "tokens_conversation_sortie": 0,
         }
 
         # Initialisation états
@@ -243,6 +333,7 @@ class Monde:
         for h_id in self.ordre_habitants:
             h = self.habitants[h_id]
             h.derniere_routeur_trace = {}
+            h.dernier_souvenir = None
             if h.etat.etat == EtatSante.DETECTE_ISOLE and h.etat.est_grave():
                 # Agent grave : retiré, pas de décision
                 continue
@@ -258,9 +349,21 @@ class Monde:
                 "regle": regle,
                 "detail": detail,
                 "risque_percu": h.etat.etat.value,
-                "niveau_ia": "S1" if regle.startswith("R") else "S2",
+                "niveau_ia": "S1" if regle.startswith("S1") else "S2",
                 "routeur_source": h.derniere_routeur_trace.get("source"),
                 "p_escalade": h.derniere_routeur_trace.get("p_escalade_oui"),
+                "croyance_dominante": h.croyance_dominante(),
+                "seuil": h.seuil,
+                "croyances": {
+                    "contacts": h.croyance_contact,
+                    "puits": h.croyance_puits,
+                    "inventé": h.croyance_invente,
+                },
+                "memoire_active": bool(h.dernier_souvenir),
+                "memoire_age_jours": h.dernier_souvenir["age_jours"]
+                if h.dernier_souvenir else None,
+                "memoire_genre": h.dernier_souvenir.get("genre")
+                if h.dernier_souvenir else None,
             }
             h.historique_decisions.append(dict(h.decision))
             evts.append({
@@ -273,6 +376,18 @@ class Monde:
                 "detail": detail,
                 "routeur_source": h.derniere_routeur_trace.get("source"),
                 "p_escalade": h.derniere_routeur_trace.get("p_escalade_oui"),
+                "croyance_dominante": h.croyance_dominante(),
+                "seuil": h.seuil,
+                "croyances": {
+                    "contacts": h.croyance_contact,
+                    "puits": h.croyance_puits,
+                    "inventé": h.croyance_invente,
+                },
+                "memoire_active": bool(h.dernier_souvenir),
+                "memoire_age_jours": h.dernier_souvenir["age_jours"]
+                if h.dernier_souvenir else None,
+                "memoire_genre": h.dernier_souvenir.get("genre")
+                if h.dernier_souvenir else None,
                 "sim_time": self._sim_time(),
             })
             if choix != h.lieu:
@@ -308,6 +423,18 @@ class Monde:
         if self.dernier_bulletin > 0:
             bulletin = f"{self.dernier_bulletin} cas déclarés"
 
+        croyances = {
+            "contacts": h.croyance_contact,
+            "puits": h.croyance_puits,
+            "inventé": h.croyance_invente,
+        }
+        souvenir = h.rappeler(T)
+        memoire_txt = ""
+        if souvenir:
+            memoire_txt = (
+                f"Il y a {souvenir['age_jours']:.1f} jour(s) : {souvenir['detail']}"
+            )
+        h.dernier_souvenir = souvenir
         ctx = ContexteDecision(
             agent_id=h.id,
             role=h.role,
@@ -319,6 +446,9 @@ class Monde:
             budget_s2_restant=h.budget_appels_s2,
             etat_sante=h.etat.etat.value,
             plan_actuel=f"aller à {h.lieu}",
+            croyances=croyances,
+            seuil_escalade=h.seuil,
+            memoire=memoire_txt,
         )
 
         sortie = h.routeur.evaluer(ctx) if h.routeur else None
@@ -334,8 +464,32 @@ class Monde:
             lieux_ouverts = [l for l in options if l not in self.lieux_fermes]
             if not lieux_ouverts:
                 lieux_ouverts = [MAISON]
+            dominante = h.croyance_dominante()
+            croyances_txt = (
+                f"contacts={croyances['contacts']:.2f}, puits={croyances['puits']:.2f}, "
+                f"inventé={croyances['inventé']:.2f} (dominante : {dominante})"
+            )
+            # RAG : connaissances pertinentes injectées dans la délibération S2.
+            contexte_rag = ""
+            if self.rag is not None:
+                query_rag = (
+                    f"{h.role} {perception} {bulletin or ''} "
+                    f"croyance dominante {dominante} maladie fièvre grise puits contacts"
+                )
+                try:
+                    vecteur = embedding(query_rag)
+                    docs = self.rag.recuperer(vecteur, agent_id=h.id, k=3)
+                    contexte_rag = self.rag.formater_pour_prompt(docs)
+                except Exception:
+                    contexte_rag = ""
             dec = h.system2.decidor(
-                contexte=f"Role: {h.role}, Etat: {h.etat.etat.value}, Phénotype: {h.etat.phenotype.value if h.etat.phenotype else 'aucun'}",
+                contexte=(
+                    f"Role: {h.role}, Etat: {h.etat.etat.value}, "
+                    f"Phénotype: {h.etat.phenotype.value if h.etat.phenotype else 'aucun'}, "
+                    f"Croyances: {croyances_txt}, Seuil d'escalade personnel: {h.seuil:.2f}"
+                    + (f", Souvenir: {memoire_txt}" if memoire_txt else "")
+                    + (f"\nConnaissances (RAG):\n{contexte_rag}" if contexte_rag else "")
+                ),
                 question=f"Où aller au tour {T} ? Risque perçu : {risque:.2f}. {perception}",
                 options=lieux_ouverts,
             )
@@ -383,9 +537,96 @@ class Monde:
         evts.extend(contacts)
         return contacts
 
+    def _profil_conversation(self, h: Habitant) -> dict:
+        return {
+            "nom": h.nom,
+            "role": h.role,
+            "croyances": {
+                "contacts": h.croyance_contact,
+                "puits": h.croyance_puits,
+                "inventé": h.croyance_invente,
+            },
+        }
+
+    def _conversations(self, T: int, evts: list[dict], contacts: list[dict]) -> None:
+        """Un échange libre par paire coprésente et par tour (sans plafond global)."""
+        if not self.conversation_active or self.llm_client is None:
+            return
+        deja_vus: set[tuple[str, str]] = set()
+        for contact in contacts:
+            a = self.habitants[contact["agent_id"]]
+            b = self.habitants[contact["avec_id"]]
+            cle = tuple(sorted((a.id, b.id)))
+            if cle in deja_vus:
+                continue
+            deja_vus.add(cle)
+            self.stats["appels_conversation"] += 1
+            echange = generer_echange(
+                self.llm_client,
+                locuteur=self._profil_conversation(a),
+                auditeur=self._profil_conversation(b),
+                lieu=contact["lieu"],
+                modele=self.modele_conversation,
+                temperature=self.temperature_conversation,
+            )
+            if echange is None:
+                self.stats["replis_conversation"] += 1
+                continue
+            metriques = echange.get("metadonnees") or {}
+            self.stats["tokens_conversation_entree"] += metriques.get("tokens_entree", 0)
+            self.stats["tokens_conversation_sortie"] += metriques.get("tokens_sortie", 0)
+            evts.append({
+                "tour": T,
+                "type": "agent.conversation",
+                "habitant": a.nom,
+                "agent_id": a.id,
+                "avec": b.nom,
+                "avec_id": b.id,
+                "lieu": contact["lieu"],
+                "texte": echange["texte"],
+                "reponse": echange["reponse"],
+                "modele": self.modele_conversation,
+                "sim_time": self._sim_time(),
+            })
+            # Mémoire propre de chaque participant (A1) : ce qui a été dit et entendu.
+            a.memoriser({
+                "tour": T,
+                "genre": "conversation",
+                "avec": b.nom,
+                "lieu": contact["lieu"],
+                "detail": f"{a.nom} a dit à {b.nom} : « {echange['texte']} »",
+                "importance": 2,
+            })
+            b.memoriser({
+                "tour": T,
+                "genre": "conversation",
+                "avec": a.nom,
+                "lieu": contact["lieu"],
+                "detail": f"{a.nom} lui a dit : « {echange['texte']} »",
+                "importance": 2,
+            })
+            # A2 : l'échange modifie ce que le destinataire croit (puis décide).
+            cible = a.croyance_dominante()
+            avant = b.croyances()[cible]
+            influence = 0.15 * (1.0 - avant) * max(0.2, a.confiance)
+            nouvelle = b.ajuster_croyance(cible, influence)
+            if abs(nouvelle - avant) > 1e-9:
+                evts.append({
+                    "tour": T,
+                    "type": "agent.belief.changed",
+                    "habitant": b.nom,
+                    "agent_id": b.id,
+                    "cible": cible,
+                    "valeur": nouvelle,
+                    "source": "conversation",
+                    "avec_id": a.id,
+                    "sim_time": self._sim_time(),
+                })
+
     def _sante(self, T: int, evts: list[dict]) -> None:
         """Transmission + progression des états (S→E→Ia/Is→D→R)."""
         contacts = self._contacts(T, evts)
+        self._conversations(T, evts, contacts)
         par_id = {h.id: h for h in self.habitants.values()}
         sources: dict[str, list[Habitant]] = {}
 
@@ -505,8 +746,7 @@ class Monde:
                 mouvement = 0.1 * h.confiance * (1 - h.croyance_contact)
                 h.croyance_contact = min(1.0, h.croyance_contact + mouvement)
                 if nouveau:
-                    h.se_souvenir = getattr(h, 'se_souvenir', lambda *a, **k: None)
-                    h.memoire.append({
+                    h.memoriser({
                         "tour": T,
                         "genre": "bulletin",
                         "detail": f"le dispensaire déclare {bulletin} cas",
@@ -592,6 +832,19 @@ class Monde:
 
         # 4. Indicateurs d'émergence
         self._calculer_indicateurs(T, evts)
+
+        # 5. Persistance des croyances (mémoire collective) pour ce run.
+        if self.store is not None:
+            for h in self.habitants.values():
+                self.store.upsert_beliefs(
+                    run_id=self.run_id,
+                    agent_id=h.id,
+                    croyance_contacts=h.croyance_contact,
+                    croyance_puits=h.croyance_puits,
+                    croyance_invente=h.croyance_invente,
+                    confiance_dispensaire=h.confiance,
+                    updated_at_sim=self._sim_time(),
+                )
 
         self.historique_infectes.append(self.compter()[EtatSante.INFECTIEUX_ASYMPTOMATIQUE] +
                                         self.compter()[EtatSante.INFECTIEUX_SYMPTOMATIQUE])

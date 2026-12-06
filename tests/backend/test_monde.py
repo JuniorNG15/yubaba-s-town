@@ -5,7 +5,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from backend.monde import Monde, creer_habitant, MAISON, LIEUX_PUBLICS
+from backend.monde import Monde, creer_habitant, MODELE_PETIT, MODELE_GRAND, MAISON, LIEUX_PUBLICS
 
 
 def test_creation_monde_sept_habitants():
@@ -85,6 +85,40 @@ def test_compter_sir():
     assert sum(counts.values()) == 2
 
 
+def test_memoire_rappel_evenement_vieux_de_plusieurs_jours():
+    """Un souvenir du tour 0 reste rappelable plusieurs jours simulés plus tard (A1)."""
+    h = creer_habitant("c-001", "Test", "parent", "bas", 0.5, 0.3, 0.3, 0.4, 0.5, ["Marché"])
+    h.memoriser({"tour": 0, "genre": "conversation",
+                 "detail": "Tomas a éludé ma question sur le puits",
+                 "importance": 2})
+    souvenir = h.rappeler(200)  # 200 tours de 30 min ≈ 4,2 jours
+    assert souvenir is not None
+    assert souvenir["age_tours"] == 200
+    assert souvenir["age_jours"] > 4
+    assert "éludé" in souvenir["detail"]
+    # Au-delà de la fenêtre de 7 jours, le souvenir n'est plus rappelé.
+    assert h.rappeler(7 * 48 + 1) is None
+
+
+def test_memoire_priorise_le_plus_important():
+    """Le rappel choisit le souvenir le plus important encore dans la fenêtre."""
+    h = creer_habitant("c-001", "Test", "parent", "bas", 0.5, 0.3, 0.3, 0.4, 0.5, ["Marché"])
+    h.memoriser({"tour": 10, "genre": "conversation", "detail": "banal", "importance": 1})
+    h.memoriser({"tour": 5, "genre": "bulletin", "detail": "grave", "importance": 3})
+    souvenir = h.rappeler(20)
+    assert souvenir["detail"] == "grave"
+
+
+def test_model_tier_atribue_le_modele_du_tier():
+    """Le tier détermine le modèle S1 : petit→0,5B, grand→7B, alias 1B/7B acceptés (A5)."""
+    for tier, attendu in (("petit", MODELE_PETIT), ("1B", MODELE_PETIT),
+                          ("grand", MODELE_GRAND), ("7B", MODELE_GRAND)):
+        h = creer_habitant("c-001", "X", "parent", "bas", 0.5, 0.3, 0.3, 0.4, 0.5, ["Marché"], model_tier=tier)
+        assert h.model_tier in ("petit", "grand")
+        assert h.system1.modele == attendu
+        assert h.system2.modele == MODELE_GRAND
+
+
 if __name__ == "__main__":
     test_creation_monde_sept_habitants()
     test_avancer_produit_evenements()
@@ -93,4 +127,6 @@ if __name__ == "__main__":
     test_croyance_dominante_trois_croyances()
     test_physique_pas_de_teleportation()
     test_compter_sir()
+    test_memoire_rappel_evenement_vieux_de_plusieurs_jours()
+    test_memoire_priorise_le_plus_important()
     print("✅ Tous les tests monde passent")
