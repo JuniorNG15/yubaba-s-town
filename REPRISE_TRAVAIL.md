@@ -1,5 +1,76 @@
 # Reprise du travail — yubaba's-town
 
+## Phase 0 — socle stockage/transport, 6 décembre 2026
+
+- Décisions validées : S1 = règles par défaut avec petit LLM activable par agent ; tier `regles` autorisé ; conversations en LLM libre ; configuration dédiée `config/mondes_vivants.json` (à créer en A1).
+- `platform/storage/postgres_store.py` : `run_id` ajouté à `agent_memory`, `agent_beliefs` (clé primaire composite `run_id` + `agent_id`), `event_log` (+ `sequence`, `schema_version` entier), `indicator_snapshots` ; nouvelle table `run_metrics` pour CodeCarbon ; migrations `ADD COLUMN IF NOT EXISTS` et conversion `schema_version` texte → entier ; nouvelles lectures `get_run_events`, `get_run_indicators`. `psycopg2` est désormais optionnel à l'import.
+- `backend/contrat.py` : suppression du contrôle obsolète `tour == sim_time` (sim_time est maintenant « J3 · 14:00 »), qui rejetait la totalité des événements réels de `monde`.
+- `simulation/core/main.py` : `run_id` unique (uuid), options `--run-id` et `--sans-kafka` ; chaque événement est enveloppé, archivé avec `run_id`/`sequence`/`schema_version=1` puis publié sur `evenements-monde-v1` ; `tour_fin` émis à chaque tour ; rapport de sobriété persisté via `save_run_metrics`.
+- `platform/kafka/publication.py` : `PublicationKafka` valide l'enveloppe v1 avant publication (clé = `run_id`).
+- `platform/indicators/consumer.py` : lit les enveloppes `{event_type, payload}`, isole les runs, persiste les snapshots avec `run_id` et republie avec `run_id`.
+- `simulation/agents/rag_vectoriel.py` : `MemoireCollective.calculer(run_id)`.
+- `tests/backend/__init__.py` : le lanceur exécute réellement les fonctions `test_*` et les `TestCase` (le simple import ne compte plus comme succès). `tests/backend/test_plateforme.py` ajoute 7 tests Phase 0.
+- Vérifié en unitaire : `python tests/backend/test_plateforme.py` (7/7), `python tests/backend/test_contrat.py` (OK), `python -m tests.backend` (41 réussis, 0 échec), compilation et imports OK.
+- Bout en bout réel (PostgreSQL `ankane/pgvector`, Kafka `localhost:9092`, `psycopg2-binary` 2.9.13 installé) : run `e2e-phase0-b` = 52 événements publiés sur `evenements-monde-v1` (1 partition), `schema_version=1`, `sequence` 0→51, `run_id` unique ; consommateur → `indicator_snapshots` isolés par run (`e2e-phase0-a` et `e2e-phase0-b`) ; `run_metrics` persisté avec `appels_s1=14` (les compteurs du run priment désormais sur les mesures LLM individuelles dans `sobriete.to_dict`).
+- Corrections issues du réel : ordre du schéma réorganisé (tables → ALTER → index dépendants de `run_id`), car `scripts/init.sql` crée des tables héritées ; conversion `schema_version` texte→entier avec `DROP DEFAULT` préalable.
+- Limites constatées : le consommateur ne lit que les `agent.belief.changed` (pas les croyances initiales), donc le premier snapshot peut être grossier ; sans `enable.auto.commit`, un redémarrage du consommateur rejoue les messages et peut dupliquer des snapshots (pas de contrainte unique `run_id` + `sim_time`).
+- Conteneurs projet `postgres`, `kafka`, `zookeeper` démarrés pour le test puis arrêtés (volumes conservés) ; relance : `docker compose up -d postgres kafka`.
+
+## A5 — conversations libres, 6 décembre 2026
+
+- Décisions validées : modèle de dialogue = petit 0,5B ; 1 échange par paire coprésente et par tour, sans plafond global ; un événement `agent.conversation` par échange.
+- `backend/llm.py` : `generer()` (texte libre structuré en JSON `{texte, reponse}` en un seul appel) et `ClientOllama` injectable (`decider`/`generer`), avec `url` et `temperature` ; ajout du bloc `_metriques` attendu par S1/S2.
+- `simulation/agents/conversation.py` : prompt système, traduction des croyances dominantes, `generer_echange()`.
+- `backend/monde.py` : `Monde(..., llm_client, conversation_active, modele_conversation, temperature_conversation)` ; `_conversations()` sur les contacts, une paire une seule fois ; compteurs `appels_conversation`, `replis_conversation` et tokens de conversation.
+- `simulation/core/main.py` : config par défaut `config/mondes_vivants.json` ; client Ollama créé si `conversations.actif` ou `llm.actif` ; client injecté dans les décisions seulement si `llm.actif` (A5 n'active donc pas S2) ; stats ajoutées au bilan et au rapport persisté.
+- `config/mondes_vivants.json` : `llm.actif=false`, `conversations.actif=true`, modèle 0,5B, température 0,7.
+- `platform/kafka/sujets.py` : sujet `agent.conversation` ; `docs/schemas/agent.conversation.v1.json`.
+- Vérifié : 6 tests conversations puis suite complète **47 réussis, 0 échec** ; chemin LLM réel validé avec `qwen2.5:3b` puis `qwen2.5:0.5b-instruct` (échange JSON correct ; 0,5B ≈ 50 s à froid, ≈ 22 s à chaud).
+- Bout en bout réel `a5-e2e` : 32 événements archivés en PostgreSQL, 4 conversations réelles (`replis_conv=0`, 816/515 tokens), indicateurs `E=0.130`, `H=0.956`.
+- Transport Kafka validé le 6 décembre : après le crash de `kafka-1` au démarrage (Zookeeper non prêt), rejeu des 32 événements archivés → topic `evenements-monde-v1` porte 136 messages, `a5-e2e` = 32 événements, `sequence` continue 0→31 ; l'avis initial « 25 non confirmés » était un faux négatif dû au broker instable. Procédure fiable : attendre ~60 s après `docker compose up`, vérifier `list_topics`, puis rejouer.
+- Limite : le consommateur d'indicateurs ne calcule rien pour un run sans `agent.belief.changed` (a5-e2e, 1 tour) ; les indicateurs du run proviennent du moteur (`monde`). Sans plafond, le coût des conversations reste élevé à forte coprésence.
+
+## A4 (plan interne) — croyances et seuil dans le routeur, 6 décembre 2026
+
+- Objectif (plan interne) : les croyances et le seuil personnel de chaque agent alimentent le routeur Laya **et** le prompt S2, au lieu d'être ignorés.
+- `simulation/agents/router.py` : `ContexteDecision` gagne `croyances` et `seuil_escalade` (valeurs par défaut, compatibilité tests) ; le contexte transmis à Laya les inclut ; l'escalade compare `p_oui` au **seuil personnel** (borné 0–1) et non plus à la constante 0,5 ; la trace expose `seuil` et `croyance_dominante`.
+- `simulation/agents/laya_client.py` (repli heuristique) : une conviction rumorale (dominante `puits`/`inventé` ≥ 0,5) augmente l'escalade et `bascule_croyance`.
+- `services/laya/server.py` : `Contexte` accepte `croyances`/`seuil_escalade` ; le service ajoute un score d'escalade et de motif `bascule_croyance`/`contradiction` selon les croyances, y compris la contradiction croyance ↔ bulletin.
+- `backend/monde.py` : `_decider_agent` transmet les 3 croyances et `h.seuil` ; le prompt S2 inclut croyances, dominante et seuil ; les événements `decision` portent désormais `croyance_dominante`, `seuil` et `croyances` (traçabilité A3/A4 du brief).
+- Vérifié : suite complète **51 réussis, 0 échec** (2 tests router + 2 tests Laya ajoutés) ; run réel `a4-laya` (2 tours, Laya actif, LLM off) → 14 décisions, `routeur_source=laya`, p. ex. Mara `seuil=1.0 p=0.565` (S1), Ilse `seuil=0.3 p=0.609` (S2), avec `croyance_dominante` et `croyances` persistées.
+- **Attention labels** : le plan de travail interne numérote A1–A5 différemment du brief. Correspondances : conversations libres = **A2 du brief** (pas A5) ; mémoire relue = **A1** ; profils différenciés = **A3** ; robustesse/dérives tracées = **A4** ; deux tailles de modèle réellement utilisées = **A5** ; règles + LLM = **A6**.
+- Reste à faire, par rapport au brief : les conversations n'altèrent pas encore les croyances/actions du destinataire (A2) ; la mémoire n'est pas relue dans les décisions (A1) ; `model_tier` inutilisé et modèles en dur (A5) ; S1 n'appelle jamais `Systeme1.decidor` (A2/A6) ; la catégorie d'erreur est jetée par `Systeme2.decidor` (A4 robustesse).
+
+## A1 (brief) — mémoire propre rappelée dans les décisions, 6 décembre 2026
+
+- `backend/monde.py` : `Habitant.memoriser()` (plafond 100, conservation par importance puis récence) et `Habitant.rappeler(tour, fenêtre=7 j simulés)`. Chaque tour = 30 min → 48 tours = 1 jour ; l'âge est exposé en tours et en jours.
+- Les conversations alimentent la mémoire des **deux** participants (genre `conversation`, avec, lieu, propos). Le bulletin du dispensaire utilise aussi `memoriser()`.
+- `_decider_agent` rappelle le souvenir le plus saillant, l'injecte dans `ContexteDecision.memoire` (donc dans l'appel Laya) et dans le prompt S2 ; les événements `decision` portent `memoire_active`, `memoire_age_jours`, `memoire_genre`.
+- Laya (service et repli) : un souvenir actif ajoute un peu d'escalade et le motif `reflexion_planifiee`.
+- Vérifié : suite complète **54 réussis, 0 échec** (3 tests mémoire ajoutés) ; run réel `a1-memoire` (3 tours, Laya actif) → 21 décisions, toutes `routeur_source=laya`, `memoire_genre=bulletin`, âge 0,0–0,02 j ; test unitaire d'un souvenir vieux de 4,2 jours rappelé puis oublié au-delà de 7 jours.
+- Limite : la mémoire influence surtout l'escalade et le prompt S2 ; tant que S1 n'appelle pas de LLM, son effet en mode règles reste indirect. Les conversations réelles (0,5B) alimenteront ensuite des souvenirs de plusieurs jours lors de runs longs.
+
+## A2 (brief) — les échanges modifient les croyances, 6 décembre 2026
+
+- `backend/monde.py` : après un échange réussi, le **destinataire** ajuste sa croyance dominante vers celle du locuteur (`influence = 0,15 × (1 − valeur) × confiance du locuteur`, bornée 0–1) via `Habitant.ajuster_croyance()`. Un événement `agent.belief.changed` est émis avec `source=conversation` et `avec_id`, ce qui relie l'échange à la décision (les croyances alimentent déjà le routeur depuis A4) et permet au consommateur d'indicateurs de calculer sur un run de conversations.
+- Vérifié : suite complète **55 réussis, 0 échec** ; run réel `a2-effet2` (1 tour, conversations 0,5B, Laya actif) → 3 conversations archivées (1 repli), 3 `agent.belief.changed` (`source=conversation`, cibles `puits`/`inventé`, valeurs 0,224–0,445) ; le consommateur calcule désormais `E=0,667`, `H=0,366` sur ces événements.
+- Limite : la modification porte sur la croyance dominante du locuteur ; l'effet sur l'action reste médié par le routeur/prompt. `confiance_moyenne` du consommateur est encore figée à 0,5.
+
+## A5 (brief) — deux tailles de modèle réellement utilisées, 6 décembre 2026
+
+- `habitant.model_tier` est stocké et utilisé (plus de modèle en dur). Le libellé `niveau_ia` corrigé (`S1`/`S2` selon la règle, pas le préfixe `R`).
+- `simulation/core/main.py` : profils par défaut utilisent `petit`/`grand` (Soignante ? Mara petit, Tomas petit, Ilse grand, etc.) → au moins deux tailles présentes par défaut.
+- Vérifié : suite complète **58 réussis, 0 échec** (1 test tier + 2 tests RAG ajoutés) ; run `a5-tier` OK.
+- Reste à faire, brief : S1 n'appelle jamais `Systeme1.decidor` (décisions S1 restent une règle par défaut quand llm inactif) → planifier A2 interne (S1 petit LLM par agent) et A4 interne (traces d'erreur/catégorie dans `Systeme2.decidor` et S1). `Systeme2.decidor` jette la catégorie d'erreur (ok=False ne remonte pas la catégorie au bilan) — à remonter pour les diagnostics A4 du brief.
+
+## RAG — branché dans le flux de décisions, 6 décembre 2026
+
+- `backend/llm.py` : `EMBEDDING_MODEL` (défaut `bge-m3`, dispo en local) et `embedding(text)` qui appelle Ollama `POST /api/embeddings` ; renvoie un vecteur de 768 (zéros si Ollama indisponible, ne bloque pas la simulation). `ClientOllama.embedding()` expose la même fonction.
+- `backend/monde.py` : `Monde(..., store, run_id)` crée `self.rag = VectorRAG(store)` et `self.memoire_collective = MemoireCollective(store)`. Dans `_decider_agent`, avant l'appel S2 : génération de l'embedding de la requête agent (rôle + perception + bulletin + croyance dominante), `self.rag.recuperer(vecteur, k=3)` depuis `kb_chunks` (pgvector, cosinus), puis injection des documents dans le contexte S2 via `formater_pour_prompt()`.
+- À la fin de chaque tour (`avancer`) : upsert des croyances de tous les agents dans `agent_beliefs` (`upsert_beliefs`) pour que `MemoireCollective.calculer(run_id)` / `get_collective_beliefs` puisse produire A(t), H(t), E(t) a posteriori.
+- Vérifié : run `rag-check2` (1 tour, sans kafka, store présent) ne plante pas ; `contexte_rag` reste vide tant que `kb_chunks` n'est pas rempli (attendu).
+- Reste à faire : peupler `kb_chunks` (savoir fièvre grise/puits/contacts) via `store.save_kb_chunk(...)` pour que le RAG retourne des documents réels ; activer S1 LLM pour que le RAG influence aussi les réflexes (actuellement S1 est règle par défaut quand llm inactif).
+
 ## Modèles, routeur Laya et écran de démarrage — 1er décembre 2026
 
 - Modèles alignés sur l'architecture de base : retrait du 1B ; choix par habitant limités à `regles`, `qwen2.5:0.5b-instruct` (0,5B) et `qwen2.5:7b-instruct` (7B). `backend/affectations.py`, `backend/llm.py`, `backend/monde.py`, `simulation/agents/system1.py`, `tools/valider_mvp_direct.py`, README et tests suivent. Les documents archivés restent intacts.

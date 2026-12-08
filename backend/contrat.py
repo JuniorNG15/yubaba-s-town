@@ -41,9 +41,10 @@ def valider(e: dict) -> None:
     for champ, valeur in payload.items():
         if champ not in e or e[champ] != valeur:
             raise ValueError(f'Champ plat incohérent : {champ}')
-    for plat, meta in (('type', 'event_type'), ('tour', 'sim_time')):
-        if plat in e and e[plat] != e[meta]:
-            raise ValueError(f'{plat} et {meta} incohérents')
+    # sim_time est désormais une chaîne « J3 · 14:00 » : l'ancien contrôle
+    # d'égalité entre `tour` (entier) et `sim_time` n'a plus de sens.
+    if 'type' in e and e['type'] != e['event_type']:
+        raise ValueError('type et event_type incohérents')
     try:
         json.dumps(e, allow_nan=False)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:

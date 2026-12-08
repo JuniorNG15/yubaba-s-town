@@ -81,6 +81,7 @@ services:
     volumes:
       - ./simulation:/app/simulation
       - ./platform:/app/platform
+      - ./backend:/app/backend
     deploy:
       resources:
         reservations:
