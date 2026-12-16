@@ -16,7 +16,7 @@ import re
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from simulation.core.horloge import SimTime
-from backend.monde import Monde, creer_habitant
+from simulation.core.monde import Monde, creer_habitant
 from simulation.core.sobriete import demarrer_metrics, get_metrics, codecarbon_disponible
 
 
@@ -108,7 +108,7 @@ def test_rapport_sobriete():
 
 def test_physique_perception_uniforme():
     """Tous les agents ont la même portée de perception."""
-    from backend.monde import PORTEE_PHYSIQUE
+    from simulation.core.monde import PORTEE_PHYSIQUE
     h1 = creer_habitant("c-001", "A", "soignante", "haut", 0.9, 0.2, 0.8, 0.0, 1.0, ["Dispensaire"], 5, "1B")
     h2 = creer_habitant("c-002", "B", "sceptique", "bas", 0.2, 0.3, 0.1, 0.4, 0.9, ["Atelier"], 2, "1B")
     assert h1.portee() == h2.portee() == PORTEE_PHYSIQUE

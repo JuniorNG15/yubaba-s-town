@@ -7,6 +7,10 @@ var groupe_anime_verifie := false
 func instancier_vallee() -> Node3D:
 	var scene := MVP.instantiate()
 	scene.ready.connect(func() -> void:
+		if scene.habitants.is_empty():
+			scene.actualiser_interface()
+			verifier(scene.choix_habitant.item_count == 1 and scene.choix_habitant.selected == 0,
+				"sélecteur initialisé au repos")
 		var decor := scene.get_node("PrévisualisationUrbanisme")
 		for id in ["H02","H03","H04","H05","H06","H07","H08"]:
 			verifier(decor.has_node("Prototype_"+id),"habitation "+id)

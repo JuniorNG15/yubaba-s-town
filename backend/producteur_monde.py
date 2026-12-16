@@ -2,6 +2,7 @@
 import argparse
 import re
 import math
+import sys
 from pathlib import Path
 from uuid import uuid4
 import time
@@ -55,7 +56,31 @@ def main():
     if nom_politique not in POLITIQUES:
         print("Politique inconnue :", nom_politique, "- choix :", ", ".join(POLITIQUES))
         raise SystemExit(2)
-    monde = MondeTemporel(conseil=POLITIQUES[nom_politique], **config)
+    mode_sanitaire = config.pop("mode_sanitaire", "historique")
+    if mode_sanitaire != "etendu":
+        if config.pop("objectif_tomas", False):
+            parser.error("L’objectif de Tomas requiert le mode sanitaire étendu")
+    routeur_laya = config.pop("routeur_laya", False)
+    rag_routage = config.pop("rag_routage", "aucun")
+    if mode_sanitaire not in ("historique", "etendu"):
+        parser.error("mode_sanitaire doit être historique ou etendu")
+    if routeur_laya:
+        if mode_sanitaire != "historique":
+            parser.error("Le parcours Laya utilise le modèle sanitaire historique")
+        sys.path.append(str(Path(__file__).resolve().parents[1]))
+        from monde_laya import MondeLaya
+        monde = MondeLaya(rag_routage=rag_routage, conseil=POLITIQUES[nom_politique], **config)
+    elif mode_sanitaire == "etendu":
+        if (config.get("mode", "synchrone") != "synchrone" or config.get("strategie", "regles") != "regles"
+                or config.get("rag") or "demonstration_sociale" in config
+                or (config.get("mode_social") != "social_v2"
+                    and any(v != "regles" for v in config.get("affectations", {}).values()))):
+            parser.error("Santé étendue requiert Règles synchrones sans RAG ni démonstration prédéfinie")
+        sys.path.append(str(Path(__file__).resolve().parents[1]))
+        from monde_sanitaire import MondeSanitaire
+        monde = MondeSanitaire(conseil=POLITIQUES[nom_politique], **config)
+    else:
+        monde = MondeTemporel(conseil=POLITIQUES[nom_politique], **config)
     run_id = args.run_id or str(uuid4())
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", run_id) is None:
         parser.error("run-id : lettres, chiffres, points, tirets, 100 caractères maximum")
@@ -73,6 +98,11 @@ def main():
     if (repertoire / "events.jsonl").exists():
         raise ValueError("Ce run existe déjà : choisir un nouvel identifiant pour ne pas écraser ses données")
     config_run = dict(config, tours=tours, pause=pause, politique=nom_politique)
+    if mode_sanitaire == "etendu":
+        config_run["mode_sanitaire"] = mode_sanitaire
+    if routeur_laya:
+        config_run.update(routeur_laya=True, rag_routage=rag_routage,
+                          modeles_routage=monde.modeles, budget_s2_par_jour=monde.BUDGET_S2)
     if tour_dementi is not None:
         config_run["tour_dementi"] = tour_dementi
     (repertoire / "config.json").write_text(json.dumps(config_run, ensure_ascii=False,
@@ -104,6 +134,9 @@ def main():
     def terminer_tour():
         mesures = dict(indicateurs(monde), temps_reel=time.monotonic()-debut,
                        llm=monde.stats, temporel=monde.stats_temps)
+        if mode_sanitaire == "etendu":
+            mesures["sante_detaillee"] = monde.compte_sanitaire()
+            mesures["contagion"] = mesures["sante_detaillee"]["Ia"] + mesures["sante_detaillee"]["Is"]
         envoyer(dict(tour=monde.tour, habitant="Monde", type="indicateurs", **mesures))
         envoyer(dict(tour=monde.tour, habitant="Monde", type="tour_fin"))
         restants = producteur.flush(args.delai_livraison + 2)
@@ -113,7 +146,15 @@ def main():
         temporaire = repertoire / "progress.tmp"
         temporaire.write_text(json.dumps(dict(run_id=run_id, tour=monde.tour, tours=tours,
                                              mesures=mesures), ensure_ascii=False), encoding="utf-8")
-        temporaire.replace(repertoire / "progress.json")
+        # Windows peut bloquer brièvement le remplacement pendant la lecture par l’API.
+        for essai in range(6):
+            try:
+                temporaire.replace(repertoire / "progress.json")
+                break
+            except PermissionError:
+                if essai == 5:
+                    raise
+                time.sleep(0.02 * (essai + 1))
 
     def recevoir_injections():
         for chemin in sorted((repertoire / "inbox").glob("*.json")):
@@ -133,7 +174,8 @@ def main():
             envoyer({"tour": 0, "habitant": h.nom, "type": "init", "lieu": h.lieu, "etat": h.etat,
                      "role": h.role, "quartier": h.quartier, "confiance": h.confiance,
                      "croyance_puits": h.croyance_puits, "croyance_contact": h.croyance_contact,
-                     "agent_id": h.id, **monde.metadonnees_decision(h)})
+                     "agent_id": h.id, **monde.metadonnees_decision(h),
+                     **(monde.etat_detaille(h) if mode_sanitaire == "etendu" else {})})
         terminer_tour()
         for tour in range(1, tours + 1):
             if (repertoire / "stop.request").exists():
@@ -150,6 +192,8 @@ def main():
         bilan = dict(tour=monde.tour, habitant="Monde", type="run_fin", comptes=monde.compter(),
                      sir=monde.compter(), compteurs=compte.copy(), llm=monde.stats,
                      temporel=monde.stats_temps)
+        if mode_sanitaire == "etendu":
+            bilan["sante_detaillee"] = monde.compte_sanitaire()
         if monde.economie_fermetures:
             bilan["manque_a_gagner_total"] = sum(monde.manque_a_gagner.values())
         envoyer(bilan)

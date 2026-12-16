@@ -50,6 +50,8 @@ class MondeTemporel(MondeUnifie):
                  delai_decision=.2, workers=2, **kw):
         if mode not in ("synchrone", "asynchrone"):
             raise ValueError("mode invalide")
+        if mode != "synchrone" and kw.get("mode_social") == "social_v2":
+            raise ValueError("Social V2 L01 requiert le mode synchrone")
         for nom, valeur in (("secondes_par_tour", secondes_par_tour),
                             ("delai_decision", delai_decision)):
             _positif(nom, valeur)

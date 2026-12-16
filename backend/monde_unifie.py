@@ -8,6 +8,7 @@ from decision_llm import ROLES, situation
 from monde import MAISON, PROFILS
 from monde_conseil import MondeConseil
 from rag_agents import BaseSimulation, recuperer, texte_documents
+from social_v2 import DiscussionPuits
 
 DEMENTI = "Démenti officiel : l'eau du puits est saine."
 
@@ -34,9 +35,12 @@ AFFIRMATIONS = {
 
 
 class MondeUnifie(MondeConseil):
+    AFFECTATIONS_SOCIALES = False
+
     def __init__(self, strategie="regles", agents_llm=("Ilse",), rag=False,
                  llm_timeout=15, llm_reessai_tours=5, nombre_agents=7,
-                 affectations=None, decisions_sur_evenement=False, tracer_llm=False, **kw):
+                 affectations=None, decisions_sur_evenement=False, tracer_llm=False,
+                 mode_social="legacy", demonstration_sociale=None, dialogues_ollama=False, **kw):
         if strategie not in ("regles", "hybride"):
             raise ValueError("strategie doit être regles ou hybride")
         if llm_timeout <= 0 or llm_reessai_tours < 1:
@@ -83,6 +87,25 @@ class MondeUnifie(MondeConseil):
         self.rng_decision = random.Random(kw.get("graine", 42) + 100003)
         self.injections = []
         self.journal_injections = []
+        if mode_social not in ("legacy", "social_v2"):
+            raise ValueError("Mode social inconnu")
+        if demonstration_sociale not in (None, "objection", "sans_objection"):
+            raise ValueError("Variante sociale inconnue")
+        if demonstration_sociale and mode_social != "social_v2":
+            raise ValueError("La démonstration requiert social_v2")
+        if mode_social == "social_v2" and (
+            strategie != "regles" or rag or (demonstration_sociale and nombre_agents != 7)
+            or (not self.AFFECTATIONS_SOCIALES or demonstration_sociale)
+            and any(choix != "regles" for choix in self.affectations.values())
+        ):
+            raise ValueError("Configuration du mode social incompatible")
+        if type(dialogues_ollama) is not bool or (
+                dialogues_ollama and (mode_social != "social_v2" or demonstration_sociale)):
+            raise ValueError("Les dialogues Ollama requièrent un mode V2 manuel")
+        self.social = (DiscussionPuits(demonstration_sociale, dialogues_ollama)
+                       if mode_social == "social_v2" else None)
+        if demonstration_sociale:
+            self.injecter("On dit que l’eau du puits rend malade.", identifiant="demo-puits")
 
     def injecter(self, contenu, cible="puits", valeur=1.0, source="Utilisateur", identifiant=None):
         """Une intervention devient accessible au prochain tour, jamais rétroactivement."""
@@ -99,11 +122,15 @@ class MondeUnifie(MondeConseil):
             d = dict(injection, tour=T, habitant="Utilisateur", type="injection")
             self.journal_injections.append(d)
             evts.append(d)
+            if self.social and injection["cible"] == "puits" and injection["source"] == "Utilisateur":
+                tomas = next(h for h in self.habitants if h.nom == "Tomas")
+                self.social.recevoir(injection, T, tomas)
+                d["destinataire_id"] = tomas.id
+                continue
             for h in self.habitants:
-                avant = getattr(h, "croyance_" + injection["cible"])
                 confiance = h.confiance if injection["source"] == "Dispensaire" else 0.35
-                self._changer(evts, T, h, injection["cible"],
-                              avant + self.p["gain"] * confiance * (injection["valeur"] - avant))
+                self._assimiler_information(T, evts, h, injection["cible"], injection["valeur"],
+                                            self.p["gain"] * confiance)
                 h.se_souvenir(T, "intervention", f"{injection['source']} : {injection['contenu']}", 3)
         self.injections.clear()
         if nouveau:
@@ -130,6 +157,12 @@ class MondeUnifie(MondeConseil):
             evts.append(dict(tour=T, habitant=h.nom, type="rag", documents=[
                 {k: r["doc"][k] for k in ("id", "jour", "source", "titre", "contenu")} for r in res]))
 
+    def _conversations(self, T, evts):
+        exclus = self.social.discuter(self, T, evts) if self.social else ()
+        super()._conversations(T, evts, auditeurs_exclus=exclus,
+                               argumenter=self.social.argumenter if self.social else None,
+                               echanges_supplementaires=bool(self.social and not self.social.variante))
+
     def metadonnees_decision(self, h):
         choix = self.affectations[h.id]
         return dict(strategie_agent="regles" if choix == "regles" else "llm",
@@ -137,7 +170,12 @@ class MondeUnifie(MondeConseil):
 
     def _decisions(self, T, evts, risque):
         debut = len(evts)
+        if self.social:
+            self._liens_sociaux = {}
         super()._decisions(T, evts, risque)
+        liens = self._liens_sociaux if self.social else {}
+        if self.social:
+            self.social.traces.clear()
         habitants = {h.nom: h for h in self.habitants}
         for evenement in evts[debut:]:
             if evenement["type"] == "decision":
@@ -146,6 +184,10 @@ class MondeUnifie(MondeConseil):
                 evenement.update(meta)
                 h.decision.update(meta)
                 h.historique_decisions[-1].update(meta)
+                if lien := liens.get(h.id):
+                    evenement["suite_sociale"] = lien
+                    h.decision["suite_sociale"] = lien
+                    h.historique_decisions[-1]["suite_sociale"] = lien
 
     def _relever_declencheurs(self, T, evts):
         if not self.decisions_sur_evenement:
@@ -173,7 +215,13 @@ class MondeUnifie(MondeConseil):
     def _decider(self, h, risque, a_vu_malade):
         modele = self.affectations[h.id]
         if modele == "regles" or (self.decisions_sur_evenement and not self.motifs_en_attente.get(h.id)):
+            if self.social and (trace := self.social.traces.get(h.id)):
+                lien = self._liens_sociaux[h.id] = {}
+                return self._decider_avec_trace(h, risque, a_vu_malade, trace, lien)
             return super()._decider(h, risque, a_vu_malade)
+        return self._decider_avec_modele(h, risque, a_vu_malade, modele)
+
+    def _decider_avec_modele(self, h, risque, a_vu_malade, modele):
         # Le secours ne consomme pas le hasard réservé à la santé/information.
         rng_monde = self.rng
         self.rng = self.rng_decision
@@ -221,6 +269,54 @@ class MondeUnifie(MondeConseil):
             composant="llm", modele=modele, categorie=rep.get("categorie", "inconnue"),
             detail=incident, secours=secours[1]))
         return secours[0], "REPLI_" + secours[1], incident + " ; " + secours[2]
+
+    def _decider_avec_trace(self, h, risque, a_vu_malade, trace, lien):
+        etat_aleatoire = self.rng.getstate()
+        resultat = super()._decider(h, risque, a_vu_malade)
+        lien.update(discussion_id=trace["discussion_id"], causal=False,
+                    choix=resultat[0], regle=resultat[1], justification=resultat[2])
+        sujet = trace["sujet"]
+        attr = "croyance_" + sujet
+        prior = self.prior[h.nom][0 if sujet == "puits" else 1]
+        oubli = self.p["oubli"]
+        avec = trace.get("avec_information", trace["apres"] + oubli * (prior - trace["apres"]))
+        croyance_reelle = getattr(h, attr)
+        if croyance_reelle != avec:
+            lien["motif"] = "Une autre mise à jour de la croyance empêche l’attribution."
+            return resultat
+        etat_apres = self.rng.getstate()
+        risque_reel = h.risque_percu
+        forces_maison = self.forces_maison
+        try:
+            self.rng.setstate(etat_aleatoire)
+            setattr(h, attr, trace.get("sans_information", trace["avant"] + oubli * (prior - trace["avant"])))
+            sans = super()._decider(h, risque, a_vu_malade)
+        finally:
+            self.rng.setstate(etat_apres)
+            setattr(h, attr, croyance_reelle)
+            h.risque_percu = risque_reel
+            self.forces_maison = forces_maison
+        regle_cible = "R3_evite_puits" if sujet == "puits" else "R2_prudence"
+        ouverts = [lieu for lieu in h.habituels if lieu not in self.lieux_fermes]
+        def destinations(decision):
+            if decision[0] == MAISON:
+                return [MAISON]
+            if decision[1] == "R6_tenir_etal":
+                return [decision[0]]
+            if decision[1] == "R3_evite_puits":
+                return [lieu for lieu in ouverts if lieu != "Puits"]
+            return ouverts
+        avec_options, sans_options = destinations(resultat), destinations(sans)
+        bascule = (resultat[1] == regle_cible) != (sans[1] == regle_cible)
+        causal = bascule and avec_options != sans_options
+        lien.update(causal=causal, choix_sans=sans[0], regle_sans=sans[1],
+                    destinations=avec_options, destinations_sans=sans_options,
+                    destination_modifiee=causal and resultat[0] != sans[0],
+                    motif=("La discussion a changé les destinations admissibles." if causal
+                           else "La discussion ne change pas les destinations admissibles par la règle évaluée."))
+        if "informations_communes" in trace:
+            lien["autres_informations"] = trace["informations_communes"]
+        return resultat
 
     def avancer(self):
         self.evenements_decision = []

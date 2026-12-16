@@ -1,6 +1,6 @@
 """Contrat de configuration des décisions par habitant."""
 
-CHOIX_DECISION = ("regles", "qwen2.5:0.5b-instruct", "qwen2.5:7b-instruct")
+CHOIX_DECISION = ("regles", "qwen2.5:1.5b-instruct", "qwen2.5:3b-instruct")
 
 
 def id_habitant(numero):

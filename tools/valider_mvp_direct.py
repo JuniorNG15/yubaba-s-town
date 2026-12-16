@@ -95,7 +95,7 @@ def main():
     (dossier/"data").mkdir()
     print(json.dumps(executer(args.godot,dossier,"regles",None),ensure_ascii=False),flush=True)
     if args.hybride:
-        modele = "qwen2.5:0.5b-instruct"
+        modele = "qwen2.5:1.5b-instruct"
         if modele not in (modeles() or []):
             parser.exit(3,f"Ollama ou {modele} indisponible.")
         print(json.dumps(executer(args.godot,dossier,"hybride",modele),ensure_ascii=False),flush=True)

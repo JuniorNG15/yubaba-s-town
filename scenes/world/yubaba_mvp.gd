@@ -157,15 +157,26 @@ func creer_habitant(h: PresentationState.Habitant) -> void:
 
 func actualiser_visuel(id: String,type_evt: String) -> void:
 	super.actualiser_visuel(id,type_evt)
-	if acteurs.has(id) and type_evt in ["contamination","guerison"]:
+	if acteurs.has(id) and type_evt in ["contamination","guerison","etat_sanitaire"]:
 		actualiser_badge(habitants[id])
+
+func actualiser_badge(h: PresentationState.Habitant) -> void:
+	super.actualiser_badge(h)
+	if not h.etat_sanitaire.is_empty():
+		var badge: Label3D = visuels[h.id].personnage.get_node("EtatSIR")
+		badge.text = h.etat_sanitaire
 
 
 func appliquer_evenements(t: int,evenements: Array) -> void:
 	super.appliquer_evenements(t,evenements)
+	var intervenants := {}
+	for evenement in evenements:
+		if evenement.get("type") == "discussion_sociale":
+			for participant in evenement.get("participants", []):
+				intervenants[participant["id"]] = true
 	for id in acteurs:
 		var nom: String = habitants[id].nom
-		if conv_tour.any(func(c: Dictionary) -> bool: return c.get("a")==nom or c.get("b")==nom):
+		if intervenants.has(id) or conv_tour.any(func(c: Dictionary) -> bool: return c.get("a")==nom or c.get("b")==nom):
 			acteurs[id].dialogue = 1.1
 
 
@@ -214,6 +225,7 @@ func creer_interface() -> void:
 	vitesse.item_selected.connect(func(i: int) -> void: lecture.vitesse_lecture = [.5,1.0,2.0][i])
 	barre.add_child(vitesse)
 	choix_habitant = OptionButton.new()
+	choix_habitant.add_item("Habitants")
 	choix_habitant.tooltip_text = "Choisir un habitant et ouvrir sa fiche"
 	choix_habitant.item_selected.connect(func(i: int) -> void:
 		selection = "" if i==0 else habitant_ids[i-1]
@@ -238,9 +250,9 @@ func actualiser_interface() -> void:
 		choix_habitant.add_item("Habitants")
 		for id in habitant_ids:
 			choix_habitant.add_item(habitants[id].nom)
-	var i := habitant_ids.find(selection)
-	if is_instance_valid(choix_habitant) and choix_habitant.get_item_count() > 0:
-		choix_habitant.select(i+1)
+	var index := habitant_ids.find(selection) + 1
+	if is_instance_valid(choix_habitant) and index < choix_habitant.item_count:
+		choix_habitant.select(index)
 
 
 func cible_suivie() -> Node3D:
