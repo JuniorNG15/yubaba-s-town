@@ -29,7 +29,7 @@ from simulation.agents.router import (
 )
 from simulation.agents.system1 import ActionS1, Systeme1
 from simulation.agents.system2 import DecisionS2, Systeme2
-from simulation.agents.conversation import generer_echange
+from simulation.agents.conversation import generer_echange, generer_echange_local
 from platform.kafka.sujets import SUJETS, nom_sujet
 from simulation.core.sobriete import CarbonTrackerRun, demarrer_metrics, get_metrics
 from simulation.agents.rag_vectoriel import VectorRAG, MemoireCollective
@@ -189,6 +189,8 @@ def creer_habitant(
     zone: str = "centre",
     llm_client=None,
     laya_url: str | None = None,
+    decision: str | None = None,
+    archi: str = "routeur",
 ) -> Habitant:
     h = Habitant(
         id=identifiant,
@@ -206,16 +208,31 @@ def creer_habitant(
         position=position,
         zone=zone,
     )
-    # Assignation des composants IA selon le tier (petit 0,5B / grand 7B).
-    # S1 tourne avec le modèle attribué à l'agent ; S2 escalade toujours sur le grand modèle.
-    tier = normaliser_tier(model_tier)
+    # Décision par agent : "regles", un identifiant de modèle, ou None pour
+    # conserver le comportement historique piloté par ``model_tier``.
+    # ``decision`` prime sur le tier et permet d'honorer les affectations par
+    # habitant envoyées par le tableau de bord.
+    h.strategie_agent = decision or "historique"
+    h.regles_only = decision == "regles"
+    if decision in (MODELE_PETIT, MODELE_GRAND):
+        tier = normaliser_tier(MODELE_GRAND if decision == MODELE_GRAND else "petit")
+    else:
+        tier = normaliser_tier(model_tier)
     h.model_tier = tier
     modele_s1 = modele_du_tier(tier)
     modele_s2 = MODELE_GRAND
     h.system1 = Systeme1(modele=modele_s1, llm_client=llm_client)
     h.system2 = Systeme2(modele=modele_s2, llm_client=llm_client)
-    # Le routage S1/S2 passe par le service Laya (HTTP POST /decider, port 8081).
-    h.routeur = RouteurDecision(laya_url=laya_url or os.environ.get("LAYA_URL", LAYA_URL_DEFAUT))
+    h.archi = archi
+    # Le routeur n'est consulté que si l'agent peut utiliser un modèle et que
+    # l'architecture choisie est « routeur ». En « unique » ou en règles, Laya
+    # n'est jamais appelé.
+    if h.regles_only or archi == "unique":
+        h.routeur = None
+    else:
+        h.routeur = RouteurDecision(
+            laya_url=laya_url or os.environ.get("LAYA_URL", LAYA_URL_DEFAUT)
+        )
     return h
 
 
@@ -234,8 +251,14 @@ class Monde:
         conversation_active: bool = False,
         modele_conversation: str = "qwen2.5:0.5b-instruct",
         temperature_conversation: float = 0.7,
+        conversations_max_par_tour: int | None = None,
+        mode_conversation: str = "llm",
         store=None,
         run_id: str | None = None,
+        rag: bool = True,
+        archi: str = "routeur",
+        mode: str = "synchrone",
+        politique: str | dict | None = None,
     ):
         self.rng = random.Random(graine)
         self.beta = beta
@@ -253,9 +276,17 @@ class Monde:
         self.conversation_active = conversation_active
         self.modele_conversation = modele_conversation
         self.temperature_conversation = temperature_conversation
+        self.conversations_max_par_tour = conversations_max_par_tour
+        self.mode_conversation = mode_conversation
         self.store = store
         self.run_id = run_id
-        self.rag = VectorRAG(store) if store is not None else None
+        self.archi = archi
+        self.mode = mode
+        self.politique = politique
+        self.injections: list[dict] = []
+        # Le RAG vectoriel n'est ouvert que s'il est demandé ET qu'un store
+        # pgvector est disponible ; sinon on reste en repli mémoire/statique.
+        self.rag = VectorRAG(store) if (store is not None and rag) else None
         self.memoire_collective = MemoireCollective(store) if store is not None else None
         self.stats = {
             "appels_s1": 0,
@@ -269,6 +300,8 @@ class Monde:
             "replis_conversation": 0,
             "tokens_conversation_entree": 0,
             "tokens_conversation_sortie": 0,
+            "decisions": 0,
+            "latences_ms": [],
         }
 
         # Initialisation états
@@ -322,6 +355,12 @@ class Monde:
                 "etat": h.etat.etat.value,
                 "role": h.role,
                 "quartier": h.quartier,
+                "confiance": h.confiance,
+                "croyance_puits": h.croyance_puits,
+                "croyance_contact": h.croyance_contact,
+                "croyance_invente": h.croyance_invente,
+                "strategie_agent": getattr(h, "strategie_agent", "historique"),
+                "modele_prevu": h.model_tier,
                 "position": list(h.position),
                 "zone": h.zone,
                 "sim_time": self._sim_time(),
@@ -330,10 +369,15 @@ class Monde:
 
     def _decisions(self, T: int, evts: list[dict], risque: float) -> None:
         """Phase de décision : chaque agent choisit son prochain lieu."""
-        for h_id in self.ordre_habitants:
+        for rang, h_id in enumerate(self.ordre_habitants):
             h = self.habitants[h_id]
             h.derniere_routeur_trace = {}
             h.dernier_souvenir = None
+            # Mode asynchrone approximé : chaque agent ne révise sa décision
+            # qu'à sa propre cadence (décalée par son rang), au lieu de tous
+            # les tours. Le scheduler complet reste disponible séparément.
+            if self.mode == "asynchrone" and (T + rang) % (1 + rang % 3) != 0:
+                continue
             if h.etat.etat == EtatSante.DETECTE_ISOLE and h.etat.est_grave():
                 # Agent grave : retiré, pas de décision
                 continue
@@ -366,6 +410,7 @@ class Monde:
                 if h.dernier_souvenir else None,
             }
             h.historique_decisions.append(dict(h.decision))
+            self.stats["decisions"] += 1
             evts.append({
                 "tour": T,
                 "habitant": h.nom,
@@ -374,6 +419,8 @@ class Monde:
                 "choix": choix,
                 "regle": regle,
                 "detail": detail,
+                "strategie_agent": getattr(h, "strategie_agent", "historique"),
+                "modele_prevu": h.model_tier,
                 "routeur_source": h.derniere_routeur_trace.get("source"),
                 "p_escalade": h.derniere_routeur_trace.get("p_escalade_oui"),
                 "croyance_dominante": h.croyance_dominante(),
@@ -451,14 +498,29 @@ class Monde:
             memoire=memoire_txt,
         )
 
-        sortie = h.routeur.evaluer(ctx) if h.routeur else None
-        h.derniere_routeur_trace = dict(sortie.trace) if sortie else {}
-        if h.derniere_routeur_trace.get("source") == "laya":
-            self.stats["appels_laya"] += 1
-        elif h.derniere_routeur_trace:
-            self.stats["replis_laya"] += 1
+        if getattr(h, "regles_only", False):
+            # Règles pures : réflexe S1 uniquement, ni routeur ni LLM.
+            self.stats["appels_s1"] += 1
+            if h.system1:
+                action = h.system1.action_par_defaut(h.role, h.lieu, h.habituels)
+                return action.cible, "S1_reflexe", action.raison
+            lieux = [l for l in h.habituels if l not in self.lieux_fermes] or [MAISON]
+            return self.rng.choice(lieux), "S1_defaut", "déplacement par défaut"
 
-        if sortie and sortie.niveau == NiveauDecision.S2 and h.system2:
+        if getattr(h, "archi", "routeur") == "unique":
+            # Architecture « unique » : pas de routeur, on va directement en S2.
+            h.derniere_routeur_trace = {"source": "unique", "niveau": "S2"}
+            niveau = NiveauDecision.S2
+        else:
+            sortie = h.routeur.evaluer(ctx) if h.routeur else None
+            h.derniere_routeur_trace = dict(sortie.trace) if sortie else {}
+            if h.derniere_routeur_trace.get("source") == "laya":
+                self.stats["appels_laya"] += 1
+            elif h.derniere_routeur_trace:
+                self.stats["replis_laya"] += 1
+            niveau = sortie.niveau if sortie else None
+
+        if niveau == NiveauDecision.S2 and h.system2:
             # Délibératif S2
             options = list(h.habituels) + [MAISON]
             lieux_ouverts = [l for l in options if l not in self.lieux_fermes]
@@ -497,6 +559,9 @@ class Monde:
                 self.stats["appels_s2"] += 1
                 self.stats["tokens_entree"] += dec.metadonnees.get("tokens_entree", 0) if dec.metadonnees else 0
                 self.stats["tokens_sortie"] += dec.metadonnees.get("tokens_sortie", 0) if dec.metadonnees else 0
+                latence = dec.metadonnees.get("ms") if dec.metadonnees else None
+                if isinstance(latence, (int, float)):
+                    self.stats["latences_ms"].append(latence)
                 h.budget_appels_s2 = h.routeur.consommer_budget(h.budget_appels_s2) if h.routeur else h.budget_appels_s2
                 return dec.choix, "S2_delibere", dec.raison
             # Fallback si S2 échoue
@@ -550,31 +615,48 @@ class Monde:
 
     def _conversations(self, T: int, evts: list[dict], contacts: list[dict]) -> None:
         """Un échange libre par paire coprésente et par tour (sans plafond global)."""
-        if not self.conversation_active or self.llm_client is None:
+        if not self.conversation_active:
+            return
+        if self.mode_conversation != "local" and self.llm_client is None:
             return
         deja_vus: set[tuple[str, str]] = set()
+        faits = 0
         for contact in contacts:
+            if (self.conversations_max_par_tour is not None
+                    and faits >= self.conversations_max_par_tour):
+                break
             a = self.habitants[contact["agent_id"]]
             b = self.habitants[contact["avec_id"]]
             cle = tuple(sorted((a.id, b.id)))
             if cle in deja_vus:
                 continue
             deja_vus.add(cle)
+            faits += 1
             self.stats["appels_conversation"] += 1
-            echange = generer_echange(
-                self.llm_client,
-                locuteur=self._profil_conversation(a),
-                auditeur=self._profil_conversation(b),
-                lieu=contact["lieu"],
-                modele=self.modele_conversation,
-                temperature=self.temperature_conversation,
-            )
+            if self.mode_conversation == "local":
+                echange = generer_echange_local(
+                    self._profil_conversation(a),
+                    self._profil_conversation(b),
+                    contact["lieu"],
+                )
+            else:
+                echange = generer_echange(
+                    self.llm_client,
+                    locuteur=self._profil_conversation(a),
+                    auditeur=self._profil_conversation(b),
+                    lieu=contact["lieu"],
+                    modele=self.modele_conversation,
+                    temperature=self.temperature_conversation,
+                )
             if echange is None:
                 self.stats["replis_conversation"] += 1
                 continue
             metriques = echange.get("metadonnees") or {}
             self.stats["tokens_conversation_entree"] += metriques.get("tokens_entree", 0)
             self.stats["tokens_conversation_sortie"] += metriques.get("tokens_sortie", 0)
+            latence = metriques.get("ms")
+            if isinstance(latence, (int, float)):
+                self.stats["latences_ms"].append(latence)
             evts.append({
                 "tour": T,
                 "type": "agent.conversation",
@@ -789,6 +871,11 @@ class Monde:
         K = 3
         E = 1.0 - H / _m.log(K) if K > 1 else 0.0
         confiance_moyenne = confiance_somme / total
+        comptes = self.compter()
+        sain = comptes[EtatSante.SAIN.value]
+        infectieux = (comptes[EtatSante.INFECTIEUX_ASYMPTOMATIQUE.value]
+                      + comptes[EtatSante.INFECTIEUX_SYMPTOMATIQUE.value])
+        retablis = comptes[EtatSante.GUERI.value]
 
         evts.append({
             "tour": T,
@@ -800,6 +887,10 @@ class Monde:
             "A_invente": proportions["inventé"],
             "H": H,
             "E": E,
+            "confiance": confiance_moyenne,
+            "S": sain,
+            "I": infectieux,
+            "R": retablis,
             "sim_time": self._sim_time(),
         })
         evts.append({
@@ -811,6 +902,157 @@ class Monde:
             "sim_time": self._sim_time(),
         })
 
+    def injecter(self, contenu: str, cible: str = "tous", valeur=None,
+                 source: str = "api") -> dict:
+        """Programme une injection (rumeur, événement) appliquée au tour suivant."""
+        if not isinstance(contenu, str) or not contenu.strip():
+            raise ValueError("contenu d'injection vide")
+        injection = {
+            "id": f"inj-{self.tour + 1:04d}-{len(self.injections) + 1}",
+            "tour": self.tour + 1,
+            "source": str(source),
+            "cible": str(cible or "tous"),
+            "contenu": contenu.strip(),
+            "valeur": valeur,
+        }
+        self.injections.append(injection)
+        return injection
+
+    def _cibles_injection(self, cible: str) -> list[Habitant]:
+        if cible in ("tous", "Tous", "monde", "Monde", "*", ""):
+            return list(self.habitants.values())
+        return [h for h in self.habitants.values()
+                if cible in (h.id, h.nom)]
+
+    def _appliquer_injections(self, T: int, evts: list[dict]) -> None:
+        for inj in self.injections:
+            cible = inj["cible"]
+            try:
+                valeur = float(inj["valeur"]) if inj["valeur"] is not None else None
+            except (TypeError, ValueError):
+                valeur = None
+            # Cibles historiques « puits »/« contact » : toute la population
+            # révise la croyance correspondante, pondérée par sa confiance.
+            if cible in ("puits", "contact", "contacts") and valeur is not None:
+                belief = "puits" if cible == "puits" else "contacts"
+                cible_front = "puits" if cible == "puits" else "contact"
+                confiance = 0.9 if inj["source"] == "Dispensaire" else 0.35
+                for h in self.habitants.values():
+                    avant = h.croyances()[belief]
+                    nouvelle = h.ajuster_croyance(
+                        belief, 0.5 * confiance * (valeur - avant)
+                    )
+                    h.memoriser({
+                        "tour": T,
+                        "genre": "intervention",
+                        "detail": f"{inj['source']} : {inj['contenu']}",
+                        "importance": 3,
+                    })
+                    evts.append({
+                        "tour": T,
+                        "habitant": h.nom,
+                        "agent_id": h.id,
+                        "type": "croyance",
+                        "cible": cible_front,
+                        "valeur": nouvelle,
+                        "source": inj["source"],
+                        "sim_time": self._sim_time(),
+                    })
+                cibles = list(self.habitants.values())
+            else:
+                cibles = self._cibles_injection(cible)
+                if valeur is not None:
+                    for h in cibles:
+                        h.ajuster_croyance(h.croyance_dominante(), valeur)
+            evts.append({
+                "tour": T,
+                "habitant": "Utilisateur",
+                "agent_id": "utilisateur",
+                "type": "injection",
+                "injection_id": inj["id"],
+                "cible": cible,
+                "contenu": inj["contenu"],
+                "valeur": inj["valeur"],
+                "source": inj["source"],
+                "cibles": [h.id for h in cibles],
+                "sim_time": self._sim_time(),
+            })
+        self.injections.clear()
+
+    def _config_politique(self) -> dict:
+        if self.politique is None or self.politique == "aucune":
+            return {"mesures": (), "seuil_fermeture": 99}
+        if isinstance(self.politique, dict):
+            return {
+                "mesures": tuple(self.politique.get("mesures", ())),
+                "seuil_fermeture": int(self.politique.get("seuil_fermeture", 99)),
+            }
+        from backend.config_adaptee import POLITIQUES
+        return POLITIQUES.get(str(self.politique),
+                              {"mesures": (), "seuil_fermeture": 99})
+
+    def _appliquer_politique(self, T: int, evts: list[dict]) -> None:
+        config = self._config_politique()
+        mesures = config["mesures"]
+        if not mesures:
+            return
+        comptes = self.compter()
+        actifs = (comptes[EtatSante.INFECTIEUX_SYMPTOMATIQUE.value]
+                  + comptes[EtatSante.INFECTIEUX_ASYMPTOMATIQUE.value])
+        if actifs < config["seuil_fermeture"]:
+            return
+        nouveaux = [m for m in mesures if m not in self.lieux_fermes]
+        if not nouveaux:
+            return
+        self.lieux_fermes.update(nouveaux)
+        evts.append({
+            "tour": T,
+            "habitant": "Monde",
+            "agent_id": "monde",
+            "type": "policy.fermeture",
+            "lieux": nouveaux,
+            "seuil_fermeture": config["seuil_fermeture"],
+            "actifs": actifs,
+            "sim_time": self._sim_time(),
+        })
+
+    def bloc_llm(self) -> dict:
+        """Bloc ``llm`` attendu par le bilan Godot (cumul sur le run)."""
+        return {
+            "appels": (self.stats["appels_s1"] + self.stats["appels_s2"]
+                       + self.stats["appels_conversation"]),
+            "appels_s1": self.stats["appels_s1"],
+            "appels_s2": self.stats["appels_s2"],
+            "appels_conversation": self.stats["appels_conversation"],
+            "tokens_entree": (self.stats["tokens_entree"]
+                              + self.stats["tokens_conversation_entree"]),
+            "tokens_sortie": (self.stats["tokens_sortie"]
+                              + self.stats["tokens_conversation_sortie"]),
+            "ms": list(self.stats["latences_ms"]),
+        }
+
+    def bloc_temporel(self) -> dict:
+        """Compteurs temporels historiques, approchés depuis le moteur adapté."""
+        replis = (self.stats["replis_s2"] + self.stats["replis_laya"]
+                  + self.stats["replis_conversation"])
+        decisions = self.stats["decisions"]
+        return {
+            "violations": 0,
+            "delais_depasses": replis,
+            "soumis": decisions,
+            "appliques": decisions,
+            "ignores": self.stats["replis_s2"],
+            "satures": 0,
+            "abandonnees": 0,
+            "reponses_tardives": replis,
+            "tardives_tokens_entree": 0,
+            "tardives_tokens_sortie": 0,
+            "tardives_ms": 0,
+            "arret_annulees": 0,
+            "arret_en_cours": 0,
+            "arret_terminees": 0,
+        }
+
     def compter(self) -> dict[str, int]:
         return {e.value: sum(1 for h in self.habitants.values() if h.etat.etat == e) for e in EtatSante}
 
@@ -820,8 +1062,14 @@ class Monde:
         T = self.tour
         evts = []
 
+        # 0. Injections API (rumeurs/événements) programmées pour ce tour
+        self._appliquer_injections(T, evts)
+
         # 1. Information officielle (bulletin dispensaire)
         self._information_officielle(T, evts)
+
+        # 1bis. Politique publique (fermetures de lieux)
+        self._appliquer_politique(T, evts)
 
         # 2. Décisions et déplacements
         risque = min(1.0, 2.0 * self._bulletin() / max(1, len(self.habitants)))

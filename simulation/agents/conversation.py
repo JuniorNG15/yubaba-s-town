@@ -42,6 +42,25 @@ def construire_question(locuteur: dict, auditeur: dict, lieu: str) -> str:
     )
 
 
+def generer_echange_local(locuteur: dict, auditeur: dict, lieu: str) -> dict:
+    """Échange instantané sans LLM, ancré dans les croyances dominantes.
+
+    Utilisé quand le mode local est demandé ou quand aucun client Ollama n'est
+    disponible, afin de pouvoir rejouer des dialogues sans latence.
+    """
+    croyance_locuteur = phrase_croyance(locuteur["croyances"])
+    croyance_auditeur = phrase_croyance(auditeur["croyances"])
+    texte = f"Au {lieu}, on entend que {croyance_locuteur}. Et toi, qu'en penses-tu ?"
+    if croyance_auditeur == croyance_locuteur:
+        reponse = f"Je pense la même chose : {croyance_auditeur}."
+    else:
+        reponse = (f"Ici, plusieurs croient plutôt que {croyance_auditeur}. "
+                   "Je préfère rester prudent.")
+    return {"texte": texte, "reponse": reponse,
+            "metadonnees": {"ms": 0, "tokens_entree": 0, "tokens_sortie": 0,
+                            "local": True}}
+
+
 def generer_echange(
     llm_client,
     *,

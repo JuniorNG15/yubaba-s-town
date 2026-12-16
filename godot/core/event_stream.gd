@@ -12,6 +12,11 @@ var run_filtre := ""
 var run_actif := ""
 var ids_recus: Dictionary = {}
 
+func _init() -> void:
+	var env := OS.get_environment("PONT_HOTE").strip_edges()
+	if not env.is_empty():
+		hote = env
+
 
 func connecter() -> void:
 	tcp.disconnect_from_host()

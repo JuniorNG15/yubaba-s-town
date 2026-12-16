@@ -169,3 +169,20 @@ if __name__ == "__main__":
         fonction()
         print(f"OK {fonction.__name__}")
     print(f"\n{len(fonctions)} tests conversations réussis")
+
+
+def test_conversation_locale_sans_client_llm():
+    monde = Monde(
+        habitants=_deux_agents(),
+        graine=1,
+        infectes_initiaux=[],
+        llm_client=None,
+        conversation_active=True,
+        mode_conversation="local",
+    )
+    evts = monde.avancer()
+    conversations = [e for e in evts if e.get("type") == "agent.conversation"]
+    assert len(conversations) == 1, conversations
+    assert conversations[0]["texte"]
+    assert conversations[0]["reponse"]
+    assert monde.stats["appels_conversation"] == 1

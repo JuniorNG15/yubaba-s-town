@@ -119,6 +119,25 @@ def test_model_tier_atribue_le_modele_du_tier():
         assert h.system2.modele == MODELE_GRAND
 
 
+def test_blocs_bilan_exposes_au_front():
+    """Les blocs llm/temporel attendus par Godot sont calculés sans erreur."""
+    h = creer_habitant("c-001", "X", "parent", "bas", 0.5, 0.3, 0.3, 0.4, 0.5, ["Marché"])
+    monde = Monde(habitants=[h], graine=1, rag=False)
+    monde.stats["appels_s2"] = 2
+    monde.stats["tokens_entree"] = 10
+    monde.stats["tokens_sortie"] = 5
+    monde.stats["decisions"] = 4
+    monde.stats["latences_ms"] = [12, 20]
+    llm = monde.bloc_llm()
+    assert llm["appels"] == 2
+    assert llm["tokens_entree"] == 10 and llm["tokens_sortie"] == 5
+    assert llm["ms"] == [12, 20]
+    temporel = monde.bloc_temporel()
+    assert temporel["soumis"] == temporel["appliques"] == 4
+    assert temporel["ignores"] == 0
+    assert temporel["delais_depasses"] == 0
+
+
 if __name__ == "__main__":
     test_creation_monde_sept_habitants()
     test_avancer_produit_evenements()

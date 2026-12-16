@@ -1,5 +1,45 @@
 # Reprise du travail — yubaba's-town
 
+## Séance 16 décembre 2026 — `monde_vivant_prot` (Linux, réseau local)
+
+- **Pont : rejeu du run courant sans balayer l'historique.** Le topic Kafka unique
+  `evenements-monde-v1` accumulait tous les runs ; `pont.py` relisait depuis
+  `earliest` et mettait ~20 s à traverser ~14 000 anciens événements avant le run
+  courant (symptôme Godot : « Tour 0/0 », aucun personnage). `backend/pont.py` est
+  réécrit : classe `Pompe` qui consomme en continu dès le démarrage, se cale en fin
+  de topic (`latest` + `seek` au high watermark) quand `--run-id` est fourni, et
+  tamponne les événements adaptés du run. `servir_client()` envoie le tampon puis
+  suit le direct. Sans `--run-id`, comportement historique (`earliest`).
+- `backend/serveur.py` : `attendre_pont()` attend `PONT_PRET` dans `pont.stdout.log`
+  avant de lancer le moteur (plus de course publication/assignation). API et pont
+  écoutent sur `0.0.0.0` (ports 8780 et 8765) pour le Godot distant ; `PONT_HOTE`
+  (Godot) et `SERVEUR_HOTE` (défaut : `PONT_HOTE`) choisissent l'hôte serveur.
+  `tableau_bord.gd` : `API` constante devenue `api` lue depuis l'environnement.
+- **PostgreSQL** : conflit sur `5432` avec un autre projet (`amane-postgresql`,
+  `100.64.0.2:5432`). `docker-compose.yml` mappe désormais `postgres` sur
+  `5433:5432` ; conteneur `yubaba-s-town-postgres-1` (`ankane/pgvector`), base
+  `monde_vivant`, `simulation/simulation`. Serveur lancé avec
+  `DATABASE_URL=postgresql://simulation:simulation@localhost:5433/monde_vivant`.
+  Vérifié : `run_metrics`, `event_log`, `agent_beliefs` remplis par run (ex.
+  run `b68c727a-28d0-43df-af90-d2e8d77cab4f`, 15 tours, 12 agents, 539 événements).
+- **Conversations** : mode `local` (instantané, `generer_echange_local`) ou `llm`
+  (Ollama ~40 s/échange sur ce CPU) ; `conversations_max` par tour (défaut 2) ;
+  `adaptateur_evenements.py` mappe `habitant`=auditeur, `avec`=locuteur ;
+  affichage `texte`/`reponse` dans `node_3d.gd`. Validateurs `conversations`,
+  `conversations_mode`, `conversations_max` dans `serveur.py`.
+- **Vérifié** : suite Python **72 réussis, 1 échoué** (préexistant
+  `test_laya_service_utilise_croyances`) ; rejeu LAN du run `b68c727a` : premier
+  événement en 0,01 s, 383 événements (12 `init`, 12 `deplacement`, 30
+  `conversation`, 15 `tour_fin`, `run_demarre`/`run_fin`). Test Godot
+  `test_tableau_bord.gd` : seul échec préexistant « récapitulatif par habitant »
+  (libellés `OPTIONS_DECISION` attendus avec « (tous) »).
+- **Limite** : la fenêtre Godot s'ouvre sur le display `:0` du serveur, invisible
+  en session texte ; l'utilisateur lance Godot chez lui avec
+  `PONT_HOTE=192.168.11.148` (et `SERVEUR_HOTE` facultatif) et se connecte au pont.
+  Le pont reste vivant après la fin d'un run et sert son tampon, donc se connecter
+  après coup rejoue le run instantanément ; cliquer « Démarrer » relance un nouveau
+  run (le serveur remplace pont + moteur).
+
 ## Phase 0 — socle stockage/transport, 6 décembre 2026
 
 - Décisions validées : S1 = règles par défaut avec petit LLM activable par agent ; tier `regles` autorisé ; conversations en LLM libre ; configuration dédiée `config/mondes_vivants.json` (à créer en A1).

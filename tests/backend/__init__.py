@@ -22,6 +22,8 @@ MODULES = [
     "tests.backend.test_plateforme",
     "tests.backend.test_conversations",
     "tests.backend.test_rag",
+    "tests.backend.test_config_adaptee",
+    "tests.backend.test_adaptateur",
 ]
 
 

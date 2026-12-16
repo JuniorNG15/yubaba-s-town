@@ -11,6 +11,7 @@ run_id, source, contenu, cible, valeur. Aucun accusé ne garantit son applicatio
 
 import json
 import math
+import os
 import subprocess
 import sys
 import threading
@@ -21,8 +22,10 @@ from uuid import uuid4
 
 if __package__:
     from .affectations import id_habitant, valider_affectations
+    from .config_adaptee import ConfigInvalide, construire_config
 else:
     from affectations import id_habitant, valider_affectations
+    from config_adaptee import ConfigInvalide, construire_config
 
 ROOT = Path(__file__).resolve().parents[1]
 TOPIC = "evenements-monde-v1"
@@ -59,6 +62,9 @@ VALIDATORS = {
     "mode": lambda v: v in ("synchrone", "asynchrone"),
     "strategie": lambda v: v in ("regles", "hybride"),
     "rag": lambda v: type(v) is bool,
+    "conversations": lambda v: type(v) is bool,
+    "conversations_max": lambda v: type(v) is int and 1 <= v <= 100,
+    "conversations_mode": lambda v: v in ("llm", "local"),
     "graine": lambda v: type(v) is int,
     "tours": lambda v: type(v) is int and 1 <= v <= 10000,
     "pause": lambda v: number(v, 0, 3600),
@@ -142,16 +148,46 @@ class Controller:
     def active(self):
         return "producteur" in self.children and self.children["producteur"].poll() is None
 
-    def spawn(self, name, arguments):
+    def spawn(self, name, arguments, module=None):
+        """Lance un script backend ou un module (moteur adapté) avec PYTHONPATH."""
+        if module:
+            commande = [sys.executable, "-m", module, *arguments]
+            cle = "producteur"
+        else:
+            commande = [sys.executable, str(self.root / "backend" / (name + ".py")), *arguments]
+            cle = "producteur" if name == "producteur_monde" else name
+        environ = os.environ.copy()
+        environ["PYTHONPATH"] = str(self.root) + os.pathsep + environ.get("PYTHONPATH", "")
+        environ.setdefault("PYTHONUNBUFFERED", "1")
         with (self.directory / (name + ".stdout.log")).open("ab") as out, (
             self.directory / (name + ".stderr.log")
         ).open("ab") as err:
             child = subprocess.Popen(
-                [sys.executable, str(self.root / "backend" / (name + ".py")), *arguments],
+                commande,
                 cwd=str(self.root), stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                shell=False,
+                shell=False, env=environ,
             )
-        self.children["producteur" if name == "producteur_monde" else name] = child
+        self.children[cle] = child
+
+    def attendre_pont(self, timeout=8.0):
+        """Attend que le pont soit calé en fin de topic avant de lancer le moteur.
+
+        Évite que les premiers événements du run soient publiés avant que le
+        consommateur du pont ne soit positionné. Le pont écrit PONT_PRET dans
+        son journal une fois le consommateur assigné et positionné.
+        """
+        journal = self.directory / "pont.stdout.log"
+        limite = time.monotonic() + timeout
+        while time.monotonic() < limite:
+            pont = self.children.get("pont")
+            if pont is not None and pont.poll() is not None:
+                return
+            try:
+                if "PONT_PRET" in journal.read_text(encoding="utf-8", errors="ignore"):
+                    return
+            except OSError:
+                pass
+            time.sleep(0.1)
 
     def retire_children(self, timeout=2):
         """Seulement nos handles Popen ; aucune recherche de PID ou de port."""
@@ -189,10 +225,22 @@ class Controller:
             (self.directory / "inbox").mkdir()
             path = self.directory / "config_api.json"
             atomic_json(path, config)
+            try:
+                config_moteur = construire_config(config)
+            except ConfigInvalide as exc:
+                raise APIError(400, str(exc)) from exc
+            moteur_path = self.directory / "config_moteur.json"
+            atomic_json(moteur_path, config_moteur)
             self.stopping = False
             try:
                 self.spawn("pont", ["--topic", TOPIC, "--run-id", self.run_id])
-                self.spawn("producteur_monde", ["--config", str(path), "--run-id", self.run_id])
+                self.attendre_pont()
+                self.spawn(
+                    "moteur",
+                    ["--config", str(moteur_path), "--run-id", self.run_id,
+                     "--dossier-run", str(self.directory)],
+                    module="simulation.core.main",
+                )
                 if any(p.poll() is not None for p in self.children.values()):
                     raise OSError("Un enfant a quitté pendant le démarrage")
             except Exception as exc:
@@ -339,10 +387,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     controller = Controller()
     try:
-        with ThreadingHTTPServer(("127.0.0.1", 8780), Handler) as server:
+        with ThreadingHTTPServer(("0.0.0.0", 8780), Handler) as server:
             server.controller = controller
             server.daemon_threads = True
-            print("API prête sur http://127.0.0.1:8780", flush=True)
+            print("API prête sur http://0.0.0.0:8780", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass

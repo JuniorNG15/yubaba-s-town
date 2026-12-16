@@ -218,6 +218,7 @@ def _avec_metriques(reponse: dict) -> dict:
         "tokens_entree": reponse.get("tokens_entree", 0),
         "tokens_sortie": reponse.get("tokens_sortie", 0),
     })
+    reponse["_metriques"].setdefault("ms", reponse.get("ms", 0))
     return reponse
 
 

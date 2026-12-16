@@ -10,9 +10,12 @@ import argparse
 import json
 import os
 import sys
+import time
 import uuid
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RACINE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RACINE))
 
 from backend.monde import Monde, creer_habitant
 from backend.llm import ClientOllama
@@ -29,7 +32,8 @@ def charger_config(path: str) -> dict:
 
 def creer_habitants_depuis_config(config: dict, llm_client=None) -> list:
     """Crée la liste des habitants depuis la config (population paramétrable)."""
-    profils = config.get("profils", [])
+    profils = list(config.get("profils", []))
+    archi = config.get("archi", "routeur")
     if not profils:
         # Profils par défaut (7 agents)
         profils = [
@@ -70,6 +74,17 @@ def creer_habitants_depuis_config(config: dict, llm_client=None) -> list:
                  position=(25.0, -25.0), zone="centre"),
         ]
 
+    # Population demandée sans profils détaillés : on clone les profils connus.
+    nombre_agents = config.get("nombre_agents")
+    if nombre_agents and profils:
+        base = list(profils)
+        profils = [
+            dict(base[i % len(base)],
+                 nom=(base[i % len(base)]["nom"] if i < len(base) else f"Habitant {i + 1}"),
+                 id=f"corvale-{i + 1:03d}")
+            for i in range(nombre_agents)
+        ]
+
     habitants = []
     laya_url = config.get("laya_url") or os.environ.get("LAYA_URL")
     for i, p in enumerate(profils):
@@ -90,6 +105,8 @@ def creer_habitants_depuis_config(config: dict, llm_client=None) -> list:
             zone=p.get("zone", "centre"),
             laya_url=laya_url,
             llm_client=llm_client,
+            decision=p.get("decision"),
+            archi=archi,
         )
         habitants.append(h)
     return habitants
@@ -103,11 +120,26 @@ def main():
     parser.add_argument("--run-id", default=None, help="Identifiant de run impose (sinon genere)")
     parser.add_argument("--sans-kafka", action="store_true",
                         help="Desactive la publication Kafka (stockage PostgreSQL seul)")
+    parser.add_argument("--sans-postgres", action="store_true",
+                        help="Desactive le stockage PostgreSQL (si indisponible)")
     parser.add_argument("--dsn", default=None,
                         help="Décalage : postgresql://user:pass@host:5432/db")
+    parser.add_argument("--dossier-run", default=None,
+                        help="Dossier du run (progress.json, stop.request, inbox/)")
     args = parser.parse_args()
 
     config = charger_config(args.config)
+    # Variables d'environnement historiques (docker-compose) en repli.
+    if "nombre_agents" not in config:
+        try:
+            config["nombre_agents"] = int(os.environ.get("AGENT_COUNT", "0")) or None
+        except ValueError:
+            config["nombre_agents"] = None
+        if config["nombre_agents"] is None:
+            del config["nombre_agents"]
+    if "mode" not in config and os.environ.get("SIMULATION_MODE") in ("sync", "async"):
+        config["mode"] = ("asynchrone" if os.environ["SIMULATION_MODE"] == "async"
+                          else "synchrone")
     tours = args.tours or config.get("tours", 40)
     graine = config.get("graine", 42)
     beta = config.get("beta", 0.15)
@@ -118,23 +150,58 @@ def main():
     config_llm = config.get("llm", {})
     config_conversations = config.get("conversations", {})
     conversations_actives = bool(config_conversations.get("actif", False))
+    mode_conversation = str(config_conversations.get("mode", "llm"))
+    if mode_conversation not in ("llm", "local"):
+        mode_conversation = "llm"
     llm_decisions_actif = bool(config_llm.get("actif", False))
 
     dsn = args.dsn or os.environ.get("DATABASE_URL",
                                       "postgresql://simulation:simulation@localhost:5432/monde_vivant")
 
-    store = PgStore(dsn)
+    # ID de run pour traçabilité : chaque exécution a son propre run_id
+    run_id = args.run_id or f"run-{graine}-{uuid.uuid4().hex[:12]}"
+    dossier_run = Path(args.dossier_run) if args.dossier_run else RACINE / "data/runs" / run_id
+    dossier_run.mkdir(parents=True, exist_ok=True)
+    boite = dossier_run / "inbox"
+    boite.mkdir(parents=True, exist_ok=True)
+    arret = dossier_run / "stop.request"
+    progress_path = dossier_run / "progress.json"
+
+    def ecrire_progress(status: str, tour: int = 0) -> None:
+        """Écrit la progression publique par remplacement atomique."""
+        valeur = {
+            "status": status,
+            "tour": int(tour),
+            "tours": int(tours),
+            "agents": len(habitants),
+            "progression": min(1.0, tour / tours) if tours else 0.0,
+            "elapsed": round(time.monotonic() - demarre, 3),
+        }
+        temporaire = progress_path.with_suffix(".tmp")
+        temporaire.write_text(json.dumps(valeur, allow_nan=False), encoding="utf-8")
+        temporaire.replace(progress_path)
+
+    demarre = time.monotonic()
+
+    # Stockage PostgreSQL : facultatif si l'API tourne sans Docker.
+    store = None
+    if not args.sans_postgres:
+        try:
+            store = PgStore(dsn)
+        except Exception as exc:
+            print(f"PostgreSQL indisponible, poursuite sans stockage : {exc}", file=sys.stderr)
 
     # Client Ollama partagé : conversations libres et, si activé, décisions S1/S2.
     llm_client = None
-    if conversations_actives or llm_decisions_actif:
+    if llm_decisions_actif or (conversations_actives and mode_conversation != "local"):
         llm_client = ClientOllama(
             url=config_llm.get("url"),
             modele_defaut=config_llm.get("modele_defaut"),
         )
 
-    # ID de run pour traçabilité : chaque exécution a son propre run_id
-    run_id = args.run_id or f"run-{graine}-{uuid.uuid4().hex[:12]}"
+    mode_monde = config.get("mode")
+    if mode_monde not in ("synchrone", "asynchrone"):
+        mode_monde = "asynchrone" if args.mode == "async" else "synchrone"
 
     habitants = creer_habitants_depuis_config(
         config, llm_client=llm_client if llm_decisions_actif else None
@@ -151,8 +218,14 @@ def main():
         conversation_active=conversations_actives,
         modele_conversation=config_conversations.get("modele", "qwen2.5:0.5b-instruct"),
         temperature_conversation=config_conversations.get("temperature", 0.7),
+        conversations_max_par_tour=config_conversations.get("max_par_tour"),
+        mode_conversation=mode_conversation,
         store=store,
         run_id=run_id,
+        rag=bool(config.get("rag", True)),
+        archi=config.get("archi", "routeur"),
+        mode=mode_monde,
+        politique=config.get("politique"),
     )
 
     # Initialisation des métriques de sobriété
@@ -178,24 +251,54 @@ def main():
     def emettre(e: dict) -> dict:
         """Enveloppe, archive et publie un événement ; renvoie l'enveloppe v1."""
         nonlocal sequence
+        if e.get("type") == "indicator.emergence":
+            e = dict(e, llm=monde.bloc_llm(), temporel=monde.bloc_temporel())
         env = envelopper(e, run_id, sequence)
         sequence += 1
-        store.save_event(
-            run_id=run_id,
-            event_type=env["event_type"],
-            agent_id=env["agent_id"],
-            sim_time=env["sim_time"],
-            payload=e,
-            sequence=env["sequence"],
-            schema_version=1,
-        )
+        if store is not None:
+            store.save_event(
+                run_id=run_id,
+                event_type=env["event_type"],
+                agent_id=env["agent_id"],
+                sim_time=env["sim_time"],
+                payload=e,
+                sequence=env["sequence"],
+                schema_version=1,
+            )
         if publication is not None:
             publication.publier(env)
         return env
 
+    def recevoir_injections() -> None:
+        """Lit inbox/*.json et programme chaque injection pour le tour suivant."""
+        for chemin in sorted(boite.glob("*.json")):
+            try:
+                contenu = json.loads(chemin.read_text(encoding="utf-8"))
+                monde.injecter(
+                    contenu["contenu"],
+                    cible=contenu.get("cible", "tous"),
+                    valeur=contenu.get("valeur"),
+                    source=contenu.get("source", "api"),
+                )
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                print(f"Injection ignorée {chemin.name}: {exc}", file=sys.stderr)
+            finally:
+                try:
+                    chemin.unlink()
+                except OSError:
+                    pass
+
+    ecrire_progress("starting")
     # Événements init
     for e in monde.evts_init():
         emettre(e)
+    emettre({
+        "tour": 0,
+        "habitant": "Monde",
+        "agent_id": "monde",
+        "type": "run_demarre",
+        "sim_time": monde.sim_time_str,
+    })
 
     print(f"Démarrage simulation : {len(habitants)} agents, {tours} tours, mode={args.mode}")
 
@@ -206,7 +309,12 @@ def main():
         nb_agents=len(habitants),
         mode=args.mode,
     ) as tracker_run:
+        termine = False
         for tour in range(1, tours + 1):
+            if arret.exists():
+                print(f"Arrêt demandé avant le tour {tour}")
+                break
+            recevoir_injections()
             evts = monde.avancer()
             for e in evts:
                 emettre(e)
@@ -218,6 +326,7 @@ def main():
                 "type": "tour_fin",
                 "sim_time": monde.sim_time_str,
             })
+            ecrire_progress("stopping" if arret.exists() else "running", tour)
             if tour % 5 == 0 or tour == tours:
                 sir = monde.compter()
                 print(f"Tour {tour} ({monde.sim_time_str}): SIR={sir}, "
@@ -228,6 +337,26 @@ def main():
                       f"replis_Laya={monde.stats['replis_laya']}, "
                       f"conversations={monde.stats['appels_conversation']}, "
                       f"replis_conv={monde.stats['replis_conversation']}")
+        else:
+            termine = True
+        comptes_fin = monde.compter()
+        sir_fin = {
+            "S": comptes_fin.get("S", 0) + comptes_fin.get("E", 0),
+            "I": (comptes_fin.get("Ia", 0) + comptes_fin.get("Is", 0)
+                  + comptes_fin.get("D", 0)),
+            "R": comptes_fin.get("R", 0),
+        }
+        emettre({
+            "tour": monde.tour,
+            "habitant": "Monde",
+            "agent_id": "monde",
+            "type": "run_fin",
+            "termine": termine,
+            "SIR": sir_fin,
+            "llm": monde.bloc_llm(),
+            "temporel": monde.bloc_temporel(),
+            "sim_time": monde.sim_time_str,
+        })
 
     if publication is not None:
         restants = publication.flush()
@@ -254,9 +383,11 @@ def main():
         print(f"  {k}: {v}")
 
     # Persistance du rapport (CodeCarbon et compteurs LLM)
-    store.save_run_metrics(run_id, rapport)
+    if store is not None:
+        store.save_run_metrics(run_id, rapport)
+        store.close()
 
-    store.close()
+    ecrire_progress("finished", monde.tour)
     print(f"Simulation terminée ({run_id}). Final SIR: {monde.compter()}")
 
 
