@@ -58,6 +58,13 @@ VALIDATORS = {
     "nombre_agents": lambda v: type(v) is int and 7 <= v <= 200,
     "mode": lambda v: v in ("synchrone", "asynchrone"),
     "strategie": lambda v: v in ("regles", "hybride"),
+    "mode_social": lambda v: v in ("legacy", "social_v2"),
+    "dialogues_ollama": lambda v: type(v) is bool,
+    "mode_sanitaire": lambda v: v in ("historique", "etendu"),
+    "objectif_tomas": lambda v: type(v) is bool,
+    "routeur_laya": lambda v: type(v) is bool,
+    "rag_routage": lambda v: v in ("aucun", "bm25", "vectoriel"),
+    "demonstration_sociale": lambda v: v in ("objection", "sans_objection"),
     "rag": lambda v: type(v) is bool,
     "graine": lambda v: type(v) is int,
     "tours": lambda v: type(v) is int and 1 <= v <= 10000,
@@ -77,8 +84,6 @@ VALIDATORS = {
     "relations_individuelles": lambda v: type(v) is bool,
     "economie_fermetures": lambda v: type(v) is bool,
     "decisions_sur_evenement": lambda v: type(v) is bool,
-    "archi": lambda v: v in ("unique", "routeur"),
-    "laya_url": lambda v: isinstance(v, str) and 0 < len(v.strip()) <= 512,
 }
 
 
@@ -98,6 +103,37 @@ def validate_config(config, *, complete=False):
             valider_affectations(config["affectations"], ids)
         except ValueError as exc:
             raise APIError(400, str(exc)) from exc
+    sanitaire_social = config.get("mode_sanitaire") == "etendu" and config.get("mode_social") == "social_v2"
+    affectations_llm = any(v != "regles" for v in config.get("affectations", {}).values())
+    if complete and config.get("objectif_tomas") and config.get("mode_sanitaire") != "etendu":
+        raise APIError(400, "L’objectif de Tomas requiert le mode sanitaire étendu")
+    if complete and config.get("mode_sanitaire") == "etendu" and (
+            config.get("mode", "synchrone") != "synchrone"
+            or config.get("strategie", "regles") != "regles" or config.get("rag", False)
+            or "demonstration_sociale" in config
+            or (not sanitaire_social and affectations_llm)):
+        raise APIError(400, "Santé étendue requiert Règles synchrones sans RAG ni démonstration prédéfinie")
+    if complete and config.get("dialogues_ollama") and (
+            config.get("mode_social") != "social_v2" or "demonstration_sociale" in config):
+        raise APIError(400, "Les dialogues Ollama requièrent un mode V2 manuel")
+    if complete and config.get("mode_social") == "social_v2":
+        if (config.get("mode", "synchrone") != "synchrone"
+                or config.get("strategie", "regles") != "regles"
+                or ("demonstration_sociale" in config and config.get("nombre_agents", 7) != 7)
+                or config.get("rag", False)
+                or (not sanitaire_social and affectations_llm)):
+            raise APIError(400, "Social V2 requiert Règles, Synchrone, aucun RAG et sept habitants pour la démonstration")
+    elif complete and "demonstration_sociale" in config:
+        raise APIError(400, "La démonstration requiert social_v2")
+    if complete and config.get("routeur_laya") and (
+            config.get("mode", "synchrone") != "synchrone"
+            or config.get("strategie", "regles") != "regles" or config.get("rag")
+            or config.get("mode_sanitaire", "historique") != "historique"
+            or config.get("mode_social", "legacy") != "legacy"
+            or config.get("affectations") or config.get("decisions_sur_evenement")):
+        raise APIError(400, "Laya requiert le parcours expérimental synchrone sans autre stratégie active")
+    if complete and "rag_routage" in config and not config.get("routeur_laya"):
+        raise APIError(400, "rag_routage requiert le routeur Laya")
     return config
 
 
@@ -290,13 +326,20 @@ class Handler(BaseHTTPRequestHandler):
         if len(normalized) > len(str(MAX_BODY)):
             raise APIError(413, "Corps limité à 32 KiB")
         length = int(normalized)
+        if length > MAX_BODY + 1:
+            raise APIError(413, "Corps limité à 32 KiB")
+        self.connection.settimeout(2)
+        try:
+            raw = self.rfile.read(length)
+        except OSError as exc:
+            raise APIError(400, "Corps incomplet") from exc
+        # Sur Windows, fermer la socket avec un corps borné encore en attente
+        # peut réinitialiser la connexion avant la réception du statut HTTP.
         if length > MAX_BODY:
             raise APIError(413, "Corps limité à 32 KiB")
         if self.headers.get_content_type() != "application/json":
             raise APIError(415, "Content-Type application/json requis")
-        self.connection.settimeout(2)
         try:
-            raw = self.rfile.read(length)
             if len(raw) != length:
                 raise ValueError("Corps incomplet")
             payload = strict_json(raw.decode("utf-8"))

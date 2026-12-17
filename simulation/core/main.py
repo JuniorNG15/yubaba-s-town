@@ -15,7 +15,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from simulation.core.horloge import SimTime
-from backend.monde import Monde, creer_habitant
+from simulation.core.monde import Monde, creer_habitant
 from platform.storage.postgres_store import PgStore
 from simulation.core.sobriete import CarbonTrackerRun, demarrer_metrics, get_metrics
 

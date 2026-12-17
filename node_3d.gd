@@ -812,7 +812,8 @@ func actualiser_details() -> void:
 		"%s\n" % h.nom
 		+ "Rôle : %s\n" % h.role
 		+ "Quartier : %s\n" % h.quartier
-		+ "État : %s\n" % ETATS.get(h.etat, "Inconnu")
+		+ "État : %s\n" % PresentationState.ETATS_SANITAIRES.get(h.etat_sanitaire, ETATS.get(h.etat, "Inconnu"))
+		+ (h.transition_sanitaire + "\n" if not h.transition_sanitaire.is_empty() else "")
 		+ "Lieu : %s\n\n" % h.lieu
 		+ "Confiance dispensaire : %.2f\n" % h.confiance
 		+ "Croyance contact : %.2f\n" % h.croyance_contact
@@ -820,6 +821,15 @@ func actualiser_details() -> void:
 		+ "Décision : %s\n" % h.regle
 		+ h.detail
 	)
+	var decision: Dictionary = h.derniere_decision
+	var objectif: Dictionary = decision.get("objectif_role", {})
+	if not objectif.is_empty():
+		label_details.text += "\nObjectif · %s\nMarché %s · Risque %.0f %% · Seuil de l’étal %.0f %%" % [
+			objectif["nom"], "ouvert" if objectif["marche_ouvert"] else "fermé",
+			100 * float(objectif["risque"]), 100 * float(objectif["seuil"])]
+	if decision.has("niveau_laya"):
+		label_details.text += "\nRoute %s · %s · %s" % [decision["niveau_laya"],
+			decision["source_laya"], decision.get("modele_prevu", "")]
 	if not dialogues.is_empty():
 		label_details.text += "\n\nDialogues du tour\n" + "\n".join(dialogues)
 	label_details.text += "\n\nSouvenirs :\n" + "\n".join(h.souvenirs)

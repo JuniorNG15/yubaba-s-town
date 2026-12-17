@@ -61,14 +61,21 @@ class MondeInfo(MondeAgents):
         self.confiance_interpersonnelle = {}
 
     # --- propagation de l'information -------------------------------------------------------------------
+    def _assimiler_information(self, T, evts, h, cible, valeur, poids):
+        avant = getattr(h, "croyance_" + cible)
+        self._changer(evts, T, h, cible, avant + poids * (valeur - avant))
+
     def _information_officielle(self, T, evts, bulletin, nouveau):
         if bulletin > 0:
             for h in self.habitants:
-                self._changer(evts, T, h, "contact", h.croyance_contact + 0.1 * h.confiance * (1 - h.croyance_contact))
+                self._assimiler_information(T, evts, h, "contact", 1, 0.1 * h.confiance)
                 if nouveau:
                     h.se_souvenir(T, "bulletin", f"le dispensaire déclare {bulletin} cas", 2)
 
-    def _conversations(self, T, evts):
+    def _observer_malade(self, T, h, malade, lieu):
+        h.se_souvenir(T, "vu_malade", f"{malade.nom} semble malade ({lieu})", 2)
+
+    def _conversations(self, T, evts, auditeurs_exclus=(), argumenter=None, echanges_supplementaires=False):
         presents = {}
         for h in self.habitants:
             if h.lieu != MAISON:
@@ -82,8 +89,24 @@ class MondeInfo(MondeAgents):
                     continue
                 malade = next((x for x in autres if x.etat == "I"), None)
                 if malade:
-                    h.se_souvenir(T, "vu_malade", f"{malade.nom} semble malade ({lieu})", 2)
+                    self._observer_malade(T, h, malade, lieu)
+                if h.id in auditeurs_exclus:
+                    continue
                 parleur = self.rng.choice(autres)
+                if argumenter is not None:
+                    interlocuteurs = [parleur]
+                    if echanges_supplementaires and len(autres) > 1:
+                        candidats = [x for x in autres if x is not parleur]
+                        interlocuteurs.append(self.rng.choice(candidats))
+                    for auteur in interlocuteurs:
+                        sujet, conviction = messages[auteur.id]
+                        quartier = ("confiance_meme_quartier" if auteur.quartier == h.quartier
+                                    else "confiance_autre_quartier")
+                        poids = self.confiance_interpersonnelle.get((h.id, auteur.id), self.p[quartier])
+                        if argumenter(self, T, evts, h, auteur, sujet, conviction, poids,
+                                      observations[auteur.id], observations[h.id]):
+                            break
+                    continue
                 message, force = messages[parleur.id]
                 cle_quartier = ("confiance_meme_quartier" if parleur.quartier == h.quartier
                                 else "confiance_autre_quartier")
@@ -162,7 +185,10 @@ class MondeInfo(MondeAgents):
         self._sante(T, evts)
         for h in self.habitants:
             for m in h.nouveaux:
-                evts.append({"tour": T, "habitant": h.nom, "type": "souvenir", "genre": m["genre"], "detail": m["detail"]})
+                evt = {"tour": T, "habitant": h.nom, "type": "souvenir", "genre": m["genre"], "detail": m["detail"]}
+                if "observation" in m:
+                    evt["observation"] = m["observation"]
+                evts.append(evt)
             h.nouveaux.clear()
         self.tour = T
         self.historique_infectes.append(self.compter()["I"])

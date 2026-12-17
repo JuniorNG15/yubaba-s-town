@@ -1,0 +1,8 @@
+asyncpg
+psycopg2-binary
+confluent-kafka
+ollama
+sentence-transformers
+numpy
+python-dotenv
+codecarbon

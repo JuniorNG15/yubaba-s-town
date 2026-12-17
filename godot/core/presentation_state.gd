@@ -5,8 +5,11 @@ const Registre = preload("res://godot/world/location_registry.gd")
 signal habitant_modifie(id: String, type_evt: String)
 signal lieu_modifie(lieu: String)
 
-const TYPES_AGENT := ["init", "deplacement", "contamination", "guerison", "decision", "souvenir", "croyance", "confiance", "rag"]
-const TYPES_PUBLICS := ["mesure", "conversation", "tour_fin", "indicateurs", "appel_llm", "erreur_technique"]
+const TYPES_AGENT := ["init", "deplacement", "contamination", "guerison", "etat_sanitaire", "decision", "souvenir", "croyance", "confiance", "rag"]
+const ETATS_SANITAIRES := {"S": "Sain", "E": "Exposé", "Ia": "Infectieux asymptomatique",
+	"Is": "Infectieux symptomatique", "D": "Détecté et isolé", "R": "Guéri"}
+const TYPES_PUBLICS := ["mesure", "conversation", "discussion_sociale", "tour_fin", "indicateurs",
+	"appel_llm", "routage_laya", "erreur_technique", "injection"]
 
 class Habitant extends RefCounted:
 	var id: String
@@ -15,6 +18,8 @@ class Habitant extends RefCounted:
 	var quartier: String
 	var lieu: String
 	var etat: String
+	var etat_sanitaire := ""
+	var transition_sanitaire := ""
 	var confiance: float
 	var croyance_puits: float
 	var croyance_contact: float
@@ -64,6 +69,7 @@ func appliquer(e: Dictionary, tour: int) -> bool:
 		h.etat = str(e.get("etat", "S"))
 		if h.etat not in ["S", "I", "R"]:
 			h.etat = "S"
+		h.etat_sanitaire = str(e.get("etat_sanitaire", ""))
 		h.confiance = float(e.get("confiance", 0.5))
 		h.croyance_puits = float(e.get("croyance_puits", 0.0))
 		h.croyance_contact = float(e.get("croyance_contact", 0.0))
@@ -82,6 +88,14 @@ func appliquer(e: Dictionary, tour: int) -> bool:
 				habitant_modifie.emit(id, type_evt)
 		"contamination", "guerison":
 			h.etat = "I" if type_evt == "contamination" else "R"
+			habitant_modifie.emit(id, type_evt)
+		"etat_sanitaire":
+			var etat := str(e.get("etat_sanitaire", ""))
+			if not ETATS_SANITAIRES.has(etat):
+				return false
+			h.transition_sanitaire = "Tour %d · %s → %s" % [
+				tour, ETATS_SANITAIRES.get(h.etat_sanitaire, h.etat_sanitaire), ETATS_SANITAIRES[etat]]
+			h.etat_sanitaire = etat
 			habitant_modifie.emit(id, type_evt)
 		"decision":
 			h.regle = str(e.get("regle", ""))

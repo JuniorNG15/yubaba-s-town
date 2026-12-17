@@ -32,7 +32,7 @@ class Phenotype(str, Enum):
 class ProfilInfection:
     """Paramètres tirés une seule fois à l'infection (graine fixe)."""
     incubation_tours: int      # durée E avant passage Ia/Is
-    infectiosite_tours: int    # durée Ia/Is avant D/R
+    infectiosite_tours: int | float    # math.inf quand la guérison naturelle est désactivée
     delai_detection_tours: int # délai avant détection dispensaire (Is uniquement)
     phenotype: Phenotype
     graine: int
@@ -76,7 +76,7 @@ class EtatAgent:
         self,
         phenotype: Phenotype,
         incubation_tours: int,
-        infectiosite_tours: int,
+        infectiosite_tours: int | float,
         delai_detection_tours: int,
         graine: int,
     ) -> None:

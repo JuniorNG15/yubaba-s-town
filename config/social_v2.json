@@ -1,0 +1,6 @@
+{
+  "mode_social": "social_v2", "demonstration_sociale": "objection",
+  "strategie": "regles", "mode": "synchrone", "nombre_agents": 7,
+  "graine": 3698, "tours": 40, "pause": 0.15,
+  "beta": 0.25, "gamma": 0.1, "delai_bulletin": 2, "politique": "marche2"
+}

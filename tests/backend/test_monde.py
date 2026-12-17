@@ -5,7 +5,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from backend.monde import Monde, creer_habitant, MAISON, LIEUX_PUBLICS
+from simulation.core.monde import Monde, creer_habitant, MAISON, LIEUX_PUBLICS
 
 
 def test_creation_monde_sept_habitants():

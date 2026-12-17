@@ -1,3 +1,10 @@
+FROM python:3.11-slim AS analyse
+WORKDIR /app
+COPY requirements.txt requirements-analyse.txt ./
+RUN pip install --no-cache-dir -r requirements-analyse.txt
+COPY backend ./backend
+CMD ["python", "-m", "backend.analyse_kafka"]
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -8,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements-adaptees.txt requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .

@@ -57,8 +57,7 @@ class MondeConseil(MondeInfo):
         for h in self.habitants:
             h.se_souvenir(T, "mesure", f"le conseil annonce : {action} du lieu {lieu}", 3)
             if action == "fermeture":
-                self._changer(evts, T, h, "contact",
-                              h.croyance_contact + self.c["effet_annonce"] * h.confiance * (1 - h.croyance_contact))
+                self._assimiler_information(T, evts, h, "contact", 1, self.c["effet_annonce"] * h.confiance)
 
     def _decider(self, h, risque, a_vu_malade):
         if not self.lieux_fermes:
