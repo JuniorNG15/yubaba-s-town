@@ -198,21 +198,24 @@ class SobrieteMetrics:
         return self.carbone_kgco2_total / n if n > 0 else 0.0
 
     def to_dict(self) -> dict[str, Any]:
+        run = self.mesure_run
         return {
-            "run_id": self.mesure_run.run_id if self.mesure_run else None,
-            "nb_tours": self.mesure_run.nb_tours if self.mesure_run else 0,
-            "nb_agents": self.mesure_run.nb_agents if self.mesure_run else 0,
-            "mode": self.mesure_run.mode if self.mesure_run else None,
-            "appels_s1": self.nb_appels_s1,
-            "appels_s2": self.nb_appels_s2,
+            "run_id": run.run_id if run else None,
+            "nb_tours": run.nb_tours if run else 0,
+            "nb_agents": run.nb_agents if run else 0,
+            "mode": run.mode if run else None,
+            # Les compteurs du run priment sur les mesures LLM individuelles :
+            # les décisions S1 à règles ne produisent pas de mesure LLM.
+            "appels_s1": run.appels_s1 if run else self.nb_appels_s1,
+            "appels_s2": run.appels_s2 if run else self.nb_appels_s2,
             "replis_s2": self.nb_replis_s2,
-            "tokens_entree_total": self.tokens_entree_total,
-            "tokens_sortie_total": self.tokens_sortie_total,
+            "tokens_entree_total": run.tokens_entree_total if run else self.tokens_entree_total,
+            "tokens_sortie_total": run.tokens_sortie_total if run else self.tokens_sortie_total,
             "energie_kwh_total": round(self.energie_kwh_total, 6),
             "carbone_kgco2_total": round(self.carbone_kgco2_total, 6),
             "energie_moyenne_par_appel_kwh": round(self.energie_moyenne_par_appel_kwh, 6),
             "carbone_moyen_par_appel_kgco2": round(self.carbone_moyen_par_appel_kgco2, 6),
-            "duree_reelle_s": round(self.mesure_run.duree_reelle_s, 3) if self.mesure_run else 0.0,
+            "duree_reelle_s": round(run.duree_reelle_s, 3) if run else 0.0,
             "codecarbon_disponible": CODECARBON_DISPONIBLE,
         }
 

@@ -863,6 +863,14 @@ func actualiser_interface() -> void:
 
 	var lignes_conversations: Array[String] = []
 	for conversation in conv_tour:
+		var texte := str(conversation.get("texte", ""))
+		var reponse := str(conversation.get("reponse", ""))
+		if not texte.is_empty() or not reponse.is_empty():
+			lignes_conversations.append("%s : %s\n%s : %s" % [
+				str(conversation.get("a", "")), texte,
+				str(conversation.get("b", "")), reponse
+			])
+			continue
 		var type_message := str(conversation.get("msg", "puits"))
 		var couleur_message := "Puits" if type_message == "puits" else "Contacts"
 		var statut_message := "accepté" if bool(conversation.get("ok", false)) else "refusé"

@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const API := "http://127.0.0.1:8780/api/"
+var api := "http://127.0.0.1:8780/api/"
 const TEXTE := Color("edf4f1")
 const TEXTE_SECONDAIRE := Color("acbdb9")
 const ACCENT := Color("88d8b7")
@@ -9,8 +9,8 @@ const NOMS_HABITANTS := ["Mara", "Tomas", "Ilse", "Bram", "Noa", "Oren", "Silan"
 const OPTIONS_DECISION := {
 	"": "Par défaut",
 	"regles": "Règles",
-	"qwen2.5:0.5b-instruct": "Modèle 0,5B (tous)",
-	"qwen2.5:7b-instruct": "Modèle 7B (tous)",
+	"qwen2.5:0.5b-instruct": "Modèle 0,5B",
+	"qwen2.5:7b-instruct": "Modèle 7B",
 }
 # Profils prédéfinis du backend (backend/monde.py + Oren/Silan dans monde_unifie.py).
 const PROFILS_VILLAGE := [
@@ -64,6 +64,8 @@ var defilement_affectations := ScrollContainer.new()
 var recapitulatif := Label.new()
 var affectations: Dictionary = {}
 var rag := CheckButton.new()
+var conversations := CheckButton.new()
+var conversations_mode := OptionButton.new()
 var contenu := LineEdit.new()
 var cible := OptionButton.new()
 var valeur := HSlider.new()
@@ -174,6 +176,13 @@ func ajouter_onglet(titre: String, contenu_onglet: VBoxContainer) -> void:
 	contenu_onglet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	contenu_onglet.add_theme_constant_override("separation", 7)
 
+func _init() -> void:
+	var hote := OS.get_environment("SERVEUR_HOTE").strip_edges()
+	if hote.is_empty():
+		hote = OS.get_environment("PONT_HOTE").strip_edges()
+	if not hote.is_empty():
+		api = "http://%s:8780/api/" % hote
+
 func _ready() -> void:
 	layer = 2
 	add_child(commande)
@@ -237,6 +246,14 @@ func _ready() -> void:
 	actualiser_habitants(agents.value)
 	rag.text = "Documents RAG"
 	colonne.add_child(rag)
+	conversations.text = "Conversations"
+	conversations.button_pressed = true
+	colonne.add_child(conversations)
+	conversations_mode.add_item("Dialogues locaux (instantanés)")
+	conversations_mode.set_item_metadata(0, "local")
+	conversations_mode.add_item("Dialogues LLM (Ollama)")
+	conversations_mode.set_item_metadata(1, "llm")
+	champ("Source des dialogues", conversations_mode)
 	champ("Graine", graine)
 	graine.max_value = 2147483647
 	graine.value = 42
@@ -308,7 +325,7 @@ func champ(titre: String, controle: Control, parent: VBoxContainer = null) -> vo
 
 func construire_demarrage() -> void:
 	var titre_village := Label.new()
-	titre_village.text = "Village prédéfini — 7 habitants"
+	titre_village.text = "Village prédéfini — 7 profils de base"
 	titre_village.add_theme_color_override("font_color", ACCENT)
 	colonne_demarrage.add_child(titre_village)
 	village_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -408,7 +425,7 @@ func actualiser_recapitulatif() -> void:
 	defilement_affectations.custom_minimum_size.y = minf(4, lignes.size()) * recapitulatif.get_line_height() + 6
 
 func configuration() -> Dictionary:
-	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "archi": "routeur" if archi.selected == 1 else "unique", "rag": rag.button_pressed, "graine": int(graine.value), "tours": int(tours.value), "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
+	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "archi": "routeur" if archi.selected == 1 else "unique", "rag": rag.button_pressed, "conversations": conversations.button_pressed, "conversations_mode": str(conversations_mode.get_item_metadata(conversations_mode.selected)), "graine": int(graine.value), "tours": int(tours.value), "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
 	if not affectations.is_empty():
 		var carte := {}
 		for numero in affectations:
@@ -423,7 +440,7 @@ func envoyer(route: String, charge: Dictionary) -> void:
 	erreur_action = false
 	demarrer.disabled = true
 	arreter.disabled = true
-	var code := commande.request(API + route, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(charge))
+	var code := commande.request(api + route, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(charge))
 	if code != OK:
 		terminer_commande()
 		erreur_action = true
@@ -460,11 +477,16 @@ func reponse(resultat: int, code: int, _entetes: PackedStringArray, corps: Packe
 	elif route == "stop":
 		actif = false
 		fin_chronometre = Time.get_ticks_msec()
+	elif route == "inject":
+		if not rep is Dictionary or str(rep.get("injection_id", "")).is_empty():
+			erreur_action = true
+			statut.text = "Injection non confirmée : réponse incomplète."
+			return
 	statut.text = {"start": "Simulation démarrée", "stop": "Arrêt demandé", "inject": "Message en attente du prochain tour"}.get(route, "Terminé")
 
 func interroger() -> void:
 	if commandes_autorisees and suivi.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
-		suivi.request(API + "state")
+		suivi.request(api + "state")
 
 func etat_recu(resultat: int, code: int, _entetes: PackedStringArray, corps: PackedByteArray) -> void:
 	if resultat != HTTPRequest.RESULT_SUCCESS or code != 200:

@@ -56,7 +56,47 @@ def test_laya_champs_requis():
     assert 0.0 <= reponse["confiance_source"] <= 1.0
 
 
+def test_croyances_rumorales_augmentent_escalade():
+    """Une croyance dominante « puits » doit peser sur le repli heuristique."""
+    client = LayaClient(url="http://localhost:9999/decider", timeout=0.2)
+    base = {
+        "agent_id": "A", "role": "parent", "sim_time": "J1 · 08:00",
+        "position": {}, "perception": "", "bulletin_dispensaire": None,
+        "confiance_dispensaire": 0.8, "budget_s2_restant": 5,
+        "etat_sante": "S", "plan_actuel": "x",
+    }
+    neutre = client._appel_heuristique(dict(base), [])
+    rumorale = client._appel_heuristique(
+        dict(base, croyances={"puits": 0.9, "contacts": 0.1, "inventé": 0.0}), [])
+    assert rumorale["escalade"]["oui"] > neutre["escalade"]["oui"]
+    assert "bascule_croyance" in rumorale["raison"]
+
+
+def test_laya_service_utilise_croyances():
+    """Le service Laya augmente l'escalade pour une conviction rumorale."""
+    from services.laya.server import Contexte, _evaluer_escalade, _evaluer_raison
+    import random
+
+    def ctx(croyances):
+        return Contexte(
+            agent_id="A", role="parent", sim_time="J1 · 08:00", position={},
+            perception="", bulletin_dispensaire=None, confiance_dispensaire=0.8,
+            budget_s2_restant=5, etat_sante="S", plan_actuel="x",
+            croyances=croyances,
+        )
+
+    neutre = _evaluer_escalade(ctx({}), random.Random(1))
+    rumorale = _evaluer_escalade(
+        ctx({"puits": 0.9, "contacts": 0.1, "inventé": 0.0}), random.Random(1))
+    assert rumorale["oui"] > neutre["oui"]
+    raisons = _evaluer_raison(
+        ctx({"puits": 0.9, "contacts": 0.1, "inventé": 0.0}), random.Random(1))
+    assert raisons.get("bascule_croyance", 0.0) > 0.0
+
+
 if __name__ == "__main__":
     test_laya_indisponible_retourne_heuristique()
     test_laya_champs_requis()
+    test_croyances_rumorales_augmentent_escalade()
+    test_laya_service_utilise_croyances()
     print("✅ Tous les tests laya_client passent")

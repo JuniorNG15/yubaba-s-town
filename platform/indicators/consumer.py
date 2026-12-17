@@ -93,6 +93,7 @@ def main():
 
     buffer_events: list[dict] = []
     dernier_sim_time = None
+    run_courant = None
 
     try:
         while True:
@@ -108,15 +109,24 @@ def main():
             except (json.JSONDecodeError, TypeError):
                 continue
 
+            run_id = e.get("run_id")
+
+            # Ne jamais mélanger deux runs dans le même calcul d'indicateurs.
+            if run_id is not None and run_id != run_courant:
+                buffer_events = []
+                dernier_sim_time = None
+                run_courant = run_id
+
             buffer_events.append(e)
             dernier_sim_time = e.get("sim_time", dernier_sim_time)
 
             # Calcule les indicateurs à chaque tour_fin ou sur accumulation
             if e.get("event_type") == "tour_fin" or len(buffer_events) >= 50:
                 ind = calculer_indicateurs(buffer_events)
-                if ind and dernier_sim_time:
-                    # Persistance PostgreSQL
+                if ind and dernier_sim_time and run_courant:
+                    # Persistance PostgreSQL, isolée par run
                     store.save_indicator_snapshot(
+                        run_id=run_courant,
                         sim_time=dernier_sim_time,
                         a_contacts=ind["A_contacts"],
                         a_puits=ind["A_puits"],
@@ -128,22 +138,25 @@ def main():
                     # Republication Kafka
                     producteur.produce(
                         TOPIC_OUT_EMERGENCE,
-                        key="indicateurs",
+                        key=run_courant.encode("utf-8"),
                         value=json.dumps({
+                            "run_id": run_courant,
                             "sim_time": dernier_sim_time,
                             **ind,
                         }).encode("utf-8"),
                     )
                     producteur.produce(
                         TOPIC_OUT_CONF,
-                        key="confiance",
+                        key=run_courant.encode("utf-8"),
                         value=json.dumps({
+                            "run_id": run_courant,
                             "sim_time": dernier_sim_time,
                             "confiance_moyenne": ind["confiance_moyenne"],
                         }).encode("utf-8"),
                     )
                     producteur.flush()
-                    print(f"Indicateurs {dernier_sim_time}: E={ind['E']:.3f}, H={ind['H']:.3f}")
+                    print(f"Indicateurs {run_courant} {dernier_sim_time}: "
+                          f"E={ind['E']:.3f}, H={ind['H']:.3f}")
                 buffer_events = []
 
     except KeyboardInterrupt:

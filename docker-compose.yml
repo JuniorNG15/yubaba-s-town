@@ -30,7 +30,7 @@ services:
   postgres:
     image: ankane/pgvector:latest
     ports:
-      - "5432:5432"
+      - "5433:5432"
     environment:
       POSTGRES_USER: simulation
       POSTGRES_PASSWORD: simulation
@@ -81,6 +81,7 @@ services:
     volumes:
       - ./simulation:/app/simulation
       - ./platform:/app/platform
+      - ./backend:/app/backend
     deploy:
       resources:
         reservations:

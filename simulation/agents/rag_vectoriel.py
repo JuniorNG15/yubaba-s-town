@@ -49,9 +49,9 @@ class MemoireCollective:
         import math
         self._math = math
 
-    def calculer(self, nb_recits: int = 3) -> dict[str, float]:
-        """Retourne A(t), H(t), E(t) et confiance moyenne depuis la DB."""
-        agg = self.store.get_collective_beliefs()
+    def calculer(self, run_id: str, nb_recits: int = 3) -> dict[str, float]:
+        """Retourne A(t), H(t), E(t) et confiance moyenne depuis la DB pour un run."""
+        agg = self.store.get_collective_beliefs(run_id)
         if not agg or agg.get("nb_agents", 0) == 0:
             return {
                 "A_contacts": 0.33,

@@ -1,0 +1,19 @@
+{
+  "graine": 42,
+  "tours": 40,
+  "beta": 0.25,
+  "gamma": 0.1,
+  "delai_bulletin": 2,
+  "infectes_initiaux": ["Oren", "Silan"],
+  "laya_url": "http://localhost:8081/decider",
+  "llm": {
+    "url": "http://localhost:11434",
+    "modele_defaut": "qwen2.5:0.5b-instruct",
+    "actif": false
+  },
+  "conversations": {
+    "actif": true,
+    "modele": "qwen2.5:0.5b-instruct",
+    "temperature": 0.7
+  }
+}
