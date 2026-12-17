@@ -27,8 +27,12 @@ def valider(e: dict) -> None:
             raise ValueError(f'{champ} doit être une chaîne non vide')
     if type(e['sequence']) is not int or e['sequence'] < 0:
         raise ValueError('sequence doit être un entier positif ou nul')
-    # sim_time doit être au format "J3 · 14:00"
-    SimTime.parse(e['sim_time'])
+    # sim_time : chaîne « J3 · 14:00 » (format courant) ou nombre historique
+    temps = e['sim_time']
+    if isinstance(temps, str):
+        SimTime.parse(temps)
+    elif type(temps) not in (int, float) or not math.isfinite(temps) or temps < 0:
+        raise ValueError('sim_time doit être une chaîne « J3 · 14:00 » ou un nombre positif')
     try:
         date = datetime.fromisoformat(e['processed_at'].replace('Z', '+00:00'))
         if date.utcoffset() is None:
@@ -41,9 +45,8 @@ def valider(e: dict) -> None:
     for champ, valeur in payload.items():
         if champ not in e or e[champ] != valeur:
             raise ValueError(f'Champ plat incohérent : {champ}')
-    for plat, meta in (('type', 'event_type'), ('tour', 'sim_time')):
-        if plat in e and e[plat] != e[meta]:
-            raise ValueError(f'{plat} et {meta} incohérents')
+    if 'type' in e and e['type'] != e['event_type']:
+        raise ValueError('type et event_type incohérents')
     try:
         json.dumps(e, allow_nan=False)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:

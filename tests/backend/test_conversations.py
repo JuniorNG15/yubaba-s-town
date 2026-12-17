@@ -54,7 +54,7 @@ def _monde_avec(fake, actif=True):
         infectes_initiaux=[],
         llm_client=fake,
         conversation_active=actif,
-        modele_conversation="qwen2.5:0.5b-instruct",
+        modele_conversation="qwen2.5:1.5b-instruct",
         temperature_conversation=0.7,
     )
 
@@ -69,13 +69,16 @@ def test_conversation_un_evenement_par_paire():
     assert {e["agent_id"], e["avec_id"]} == {"c-001", "c-002"}
     assert e["lieu"] == "Marché"
     assert e["texte"] and e["reponse"]
-    assert e["modele"] == "qwen2.5:0.5b-instruct"
+    assert e["modele"] == "qwen2.5:1.5b-instruct"
     assert e["sim_time"] == monde.sim_time_str
     assert len(fake.appels) == 1
-    assert fake.appels[0]["modele"] == "qwen2.5:0.5b-instruct"
+    assert fake.appels[0]["modele"] == "qwen2.5:1.5b-instruct"
     assert monde.stats["appels_conversation"] == 1
     assert monde.stats["tokens_conversation_entree"] == 12
     assert monde.stats["tokens_conversation_sortie"] == 7
+    souvenirs = [e for e in evts if e.get("type") == "souvenir"]
+    assert {s["habitant"] for s in souvenirs} == {"Mara", "Tomas"}
+    assert all(e["genre"] == "conversation" and e["detail"] for e in souvenirs)
 
 
 def test_conversation_desactivee_aucun_appel():

@@ -147,7 +147,8 @@ def ensure_topic():
     """Vérifie Kafka réellement, y compris après une création concurrente."""
     try:
         from confluent_kafka.admin import AdminClient, NewTopic
-        admin = AdminClient({"bootstrap.servers": "localhost:9092"})
+        admin = AdminClient({"bootstrap.servers": os.environ.get(
+            "KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")})
         metadata = admin.list_topics(timeout=3)
         if TOPIC not in metadata.topics:
             try:

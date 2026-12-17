@@ -9,8 +9,8 @@ const NOMS_HABITANTS := ["Mara", "Tomas", "Ilse", "Bram", "Noa", "Oren", "Silan"
 const OPTIONS_DECISION := {
 	"": "Par défaut",
 	"regles": "Règles",
-	"qwen2.5:0.5b-instruct": "Modèle 0,5B",
-	"qwen2.5:7b-instruct": "Modèle 7B",
+	"qwen2.5:1.5b-instruct": "Qwen 1,5B",
+	"qwen2.5:3b-instruct": "Qwen 3B",
 }
 # Profils prédéfinis du backend (backend/monde.py + Oren/Silan dans monde_unifie.py).
 const PROFILS_VILLAGE := [
@@ -55,6 +55,7 @@ var horloge := Label.new()
 var agents := SpinBox.new()
 var graine := SpinBox.new()
 var tours := SpinBox.new()
+var pause_ctrl := SpinBox.new()
 var mode := OptionButton.new()
 var strategie := OptionButton.new()
 var archi := OptionButton.new()
@@ -261,6 +262,11 @@ func _ready() -> void:
 	tours.min_value = 1
 	tours.max_value = 10000
 	tours.value = 30
+	pause_ctrl.min_value = 0
+	pause_ctrl.max_value = 10
+	pause_ctrl.step = 0.05
+	pause_ctrl.value = 0.15
+	champ("Pause par tour (s)", pause_ctrl)
 	demarrer.text = "Démarrer"
 	arreter.text = "Arrêter"
 	var commandes_run := HBoxContainer.new()
@@ -425,7 +431,7 @@ func actualiser_recapitulatif() -> void:
 	defilement_affectations.custom_minimum_size.y = minf(4, lignes.size()) * recapitulatif.get_line_height() + 6
 
 func configuration() -> Dictionary:
-	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "archi": "routeur" if archi.selected == 1 else "unique", "rag": rag.button_pressed, "conversations": conversations.button_pressed, "conversations_mode": str(conversations_mode.get_item_metadata(conversations_mode.selected)), "graine": int(graine.value), "tours": int(tours.value), "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
+	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "archi": "routeur" if archi.selected == 1 else "unique", "rag": rag.button_pressed, "conversations": conversations.button_pressed, "conversations_mode": str(conversations_mode.get_item_metadata(conversations_mode.selected)), "graine": int(graine.value), "tours": int(tours.value), "pause": pause_ctrl.value, "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
 	if not affectations.is_empty():
 		var carte := {}
 		for numero in affectations:

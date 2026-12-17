@@ -1,0 +1,16 @@
+.git
+.github
+.godot
+.venv
+.tools
+__pycache__
+*.pyc
+*.translation
+*.pdf
+*.avant_9d
+assets
+scenes
+data/runs
+data/*.log
+tests
+tools

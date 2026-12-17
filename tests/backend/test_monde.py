@@ -110,9 +110,9 @@ def test_memoire_priorise_le_plus_important():
 
 
 def test_model_tier_atribue_le_modele_du_tier():
-    """Le tier détermine le modèle S1 : petit→0,5B, grand→7B, alias 1B/7B acceptés (A5)."""
+    """Le tier détermine le modèle S1 : petit→1,5B, grand→3B, alias 1B/7B acceptés (A5)."""
     for tier, attendu in (("petit", MODELE_PETIT), ("1B", MODELE_PETIT),
-                          ("grand", MODELE_GRAND), ("7B", MODELE_GRAND)):
+                          ("grand", MODELE_GRAND), ("3B", MODELE_GRAND), ("7B", MODELE_GRAND)):
         h = creer_habitant("c-001", "X", "parent", "bas", 0.5, 0.3, 0.3, 0.4, 0.5, ["Marché"], model_tier=tier)
         assert h.model_tier in ("petit", "grand")
         assert h.system1.modele == attendu

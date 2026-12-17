@@ -29,8 +29,8 @@ except ImportError:  # pragma: no cover - chemin script historique
     from affectations import id_habitant, valider_affectations
 
 
-MODELE_PETIT = "qwen2.5:0.5b-instruct"
-MODELE_GRAND = "qwen2.5:7b-instruct"
+MODELE_PETIT = "qwen2.5:1.5b-instruct"
+MODELE_GRAND = "qwen2.5:3b-instruct"
 MODELES = (MODELE_PETIT, MODELE_GRAND)
 
 POLITIQUES = {
@@ -157,6 +157,7 @@ def construire_config(api: dict, environ: dict[str, str] | None = None) -> dict:
     return {
         "graine": api.get("graine", 42),
         "tours": api.get("tours", 40),
+        "pause": float(api.get("pause", 0.15)),
         "beta": api.get("beta", 0.25),
         "gamma": api.get("gamma", 0.1),
         "delai_bulletin": api.get("delai_bulletin", 2),

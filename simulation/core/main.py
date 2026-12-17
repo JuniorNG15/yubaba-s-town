@@ -141,6 +141,7 @@ def main():
         config["mode"] = ("asynchrone" if os.environ["SIMULATION_MODE"] == "async"
                           else "synchrone")
     tours = args.tours or config.get("tours", 40)
+    pause = float(config.get("pause", 0.0) or 0.0)
     graine = config.get("graine", 42)
     beta = config.get("beta", 0.15)
     gamma = config.get("gamma", 0.1)
@@ -216,7 +217,7 @@ def main():
         infectes_initiaux=infectes_initiaux,
         llm_client=llm_client if conversations_actives else None,
         conversation_active=conversations_actives,
-        modele_conversation=config_conversations.get("modele", "qwen2.5:0.5b-instruct"),
+        modele_conversation=config_conversations.get("modele", "qwen2.5:1.5b-instruct"),
         temperature_conversation=config_conversations.get("temperature", 0.7),
         conversations_max_par_tour=config_conversations.get("max_par_tour"),
         mode_conversation=mode_conversation,
@@ -327,6 +328,8 @@ def main():
                 "sim_time": monde.sim_time_str,
             })
             ecrire_progress("stopping" if arret.exists() else "running", tour)
+            if pause > 0 and tour < tours and not arret.exists():
+                time.sleep(pause)
             if tour % 5 == 0 or tour == tours:
                 sir = monde.compter()
                 print(f"Tour {tour} ({monde.sim_time_str}): SIR={sir}, "

@@ -27,7 +27,7 @@ class Systeme2:
     Uniquement appelé quand le routeur escalade et que le budget S2 le permet.
     """
 
-    def __init__(self, modele: str = "qwen2.5:7b-instruct", llm_client=None):
+    def __init__(self, modele: str = "qwen2.5:3b-instruct", llm_client=None):
         self.modele = modele
         self.llm_client = llm_client
         self.appels: int = 0

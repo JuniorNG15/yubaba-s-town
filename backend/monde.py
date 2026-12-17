@@ -68,7 +68,7 @@ class Habitant:
     seuil: float
     habituels: list[str]
     budget_appels_s2: int  # appels S2 par jour simulé
-    model_tier: str  # "1B" ou "7B"
+    model_tier: str  # "petit" ou "grand"
 
     # État dynamique
     etat: EtatAgent = field(default_factory=EtatAgent)
@@ -156,14 +156,14 @@ class Habitant:
         return distance <= self.portee()
 
 
-MODELE_PETIT = "qwen2.5:0.5b-instruct"
-MODELE_GRAND = "qwen2.5:7b-instruct"
+MODELE_PETIT = "qwen2.5:1.5b-instruct"
+MODELE_GRAND = "qwen2.5:3b-instruct"
 
 
 def normaliser_tier(model_tier: str) -> str:
-    """Ramène les anciens libellés (1B/7B) aux tiers ``petit``/``grand``."""
+    """Ramène les libellés de taille (1,5B/3B, anciens 1B/7B) aux tiers."""
     tier = (model_tier or "").strip().casefold()
-    if "7b" in tier or tier in ("grand", "gros", "grand (7b)"):
+    if "3b" in tier or "7b" in tier or tier in ("grand", "gros", "grand (3b)"):
         return "grand"
     return "petit"
 
@@ -249,7 +249,7 @@ class Monde:
         infectes_initiaux: list[str] | None = None,
         llm_client=None,
         conversation_active: bool = False,
-        modele_conversation: str = "qwen2.5:0.5b-instruct",
+        modele_conversation: str = "qwen2.5:1.5b-instruct",
         temperature_conversation: float = 0.7,
         conversations_max_par_tour: int | None = None,
         mode_conversation: str = "llm",
@@ -687,6 +687,18 @@ class Monde:
                 "detail": f"{a.nom} lui a dit : « {echange['texte']} »",
                 "importance": 2,
             })
+            for participant, autre in ((a, b), (b, a)):
+                evts.append({
+                    "tour": T,
+                    "type": "souvenir",
+                    "habitant": participant.nom,
+                    "agent_id": participant.id,
+                    "genre": "conversation",
+                    "avec": autre.nom,
+                    "lieu": contact["lieu"],
+                    "detail": participant.memoire[-1]["detail"],
+                    "sim_time": self._sim_time(),
+                })
             # A2 : l'échange modifie ce que le destinataire croit (puis décide).
             cible = a.croyance_dominante()
             avant = b.croyances()[cible]
@@ -838,6 +850,15 @@ class Monde:
                         "tour": T,
                         "habitant": h.nom,
                         "agent_id": h.id,
+                        "type": "souvenir",
+                        "genre": "bulletin",
+                        "detail": h.memoire[-1]["detail"],
+                        "sim_time": self._sim_time(),
+                    })
+                    evts.append({
+                        "tour": T,
+                        "habitant": h.nom,
+                        "agent_id": h.id,
                         "type": "agent.belief.changed",
                         "cible": "contacts",
                         "valeur": h.croyance_contact,
@@ -871,6 +892,10 @@ class Monde:
         K = 3
         E = 1.0 - H / _m.log(K) if K > 1 else 0.0
         confiance_moyenne = confiance_somme / total
+        rumeur = sum(1 for h in self.habitants.values()
+                     if h.croyance_puits >= 0.5) / total
+        comportement = sum(1 for h in self.habitants.values()
+                           if h.lieu == MAISON) / total
         comptes = self.compter()
         sain = comptes[EtatSante.SAIN.value]
         infectieux = (comptes[EtatSante.INFECTIEUX_ASYMPTOMATIQUE.value]
@@ -888,6 +913,10 @@ class Monde:
             "H": H,
             "E": E,
             "confiance": confiance_moyenne,
+            "rumeur": rumeur,
+            "comportement": comportement,
+            "contagion": infectieux,
+            "cumul": infectieux + retablis,
             "S": sain,
             "I": infectieux,
             "R": retablis,
@@ -947,6 +976,15 @@ class Monde:
                         "genre": "intervention",
                         "detail": f"{inj['source']} : {inj['contenu']}",
                         "importance": 3,
+                    })
+                    evts.append({
+                        "tour": T,
+                        "habitant": h.nom,
+                        "agent_id": h.id,
+                        "type": "souvenir",
+                        "genre": "intervention",
+                        "detail": h.memoire[-1]["detail"],
+                        "sim_time": self._sim_time(),
                     })
                     evts.append({
                         "tour": T,

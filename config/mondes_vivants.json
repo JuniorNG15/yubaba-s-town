@@ -8,12 +8,12 @@
   "laya_url": "http://localhost:8081/decider",
   "llm": {
     "url": "http://localhost:11434",
-    "modele_defaut": "qwen2.5:0.5b-instruct",
+    "modele_defaut": "qwen2.5:1.5b-instruct",
     "actif": false
   },
   "conversations": {
     "actif": true,
-    "modele": "qwen2.5:0.5b-instruct",
+    "modele": "qwen2.5:1.5b-instruct",
     "temperature": 0.7
   }
 }

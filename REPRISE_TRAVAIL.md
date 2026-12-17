@@ -1125,14 +1125,15 @@ active. Ils créent des événements et des topics ; ce ne sont pas des lectures
 - [Remise en service d'Ollama](docs/remise_en_service_llm.md)
 - [Anciennes validations et limites par phase](docs/validation_reprise.md)
 
-## Message prêt à coller dans le nouveau chat
+## Séance 17 décembre 2026 — PDF protocole de tests + résultats + vidéo
 
-> Lis `AGENTS.md`, puis `REPRISE_TRAVAIL.md` dans le dépôt
-> `C:\Users\Samsung\Documents\yubaba's-town`. La comparaison Qwen2.5 1,5B/3B
-> est terminée et archivée ; ne la relance pas et ne retélécharge pas les modèles.
-> Commence seulement par l'analyse en lecture seule du chantier suivant recommandé
-> (stratégies et modèles par habitant), propose une solution et un test de
-> validation, puis attends mon accord avant d'implémenter. À la fin de chaque
-> phase validée, attends mon autorisation pour la suivante. Préserve les données
-> et modifications existantes, sans ajout ni commit Git.
+- **Backend corrigé/étendu** :
+  - `backend/monde.py` : événements `souvenir` émis à chaque mémorisation (conversation, bulletin dispensaire, injection) → la fiche agent Godot (F3) affiche désormais « Souvenirs » en direct ; indicateurs bruts enrichis (`rumeur`, `comportement`, `contagion`, `cumul`).
+  - `backend/adaptateur_evenements.py` : remappage conforme à `docs/architecture.md` — `accord` = part du camp majoritaire, `exactitude` = part « contacts », `contexte_commun` = accord × exactitude, `rumeur`, `confiance`, `comportement`, `contagion`, `cumul` exposés au front.
+  - `backend/config_adaptee.py` + `simulation/core/main.py` + `tableau_bord.gd` : contrôle « Pause par tour (s) » (défaut 0,15, transmis à l'API et utilisé par le moteur) pour permettre une injection en direct pendant un run Règles (sinon le run finit en ~50 ms).
+- **Tests** : suite backend **72 réussis, 1 échec préexistant** (`test_laya_service_utilise_croyances`, Laya Contexte ne porte pas les croyances). Godot `test_node_3d.gd` : 0 échec. `test_tableau_bord.gd` obsolète (contrôles renommés).
+- **Simulation de référence** : 7 habitants, Règles, synchrone, graine 42, 20 tours, pause 1,5 s/tour, politique marche2, injection puits T06. Marché fermé T04, pic I=3 au T05, final S4 I0 R3. Injection : A_puits 0,571→0,714, accord 0,571→0,714, exactitude stable 0,286, contexte commun faible 0,204 (consensus sur fausse cause).
+- **Livrable** : `docs/mvp/RAPPORT_TESTS_RESULTATS_VIDEO.md` + PDF `docs/mvp/RAPPORT_TESTS_RESULTATS_VIDEO.pdf` (protocole de tests, commentaire des résultats, pertinence de la simulation, organisation minute par minute de la vidéo 3–5 min 1080p, lien vidéo à insérer en tête de README et zone texte du devoir).
+
+Prochaine étape recommandée : résynchroniser `test_tableau_bord.gd` avec l'UI actuelle, puis produire/enregistrer la vidéo selon le scénario du PDF.
 

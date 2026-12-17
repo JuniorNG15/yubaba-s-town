@@ -12,6 +12,7 @@ depuis le début (``earliest``) comme auparavant.
 """
 import argparse
 import json
+import os
 import select
 import socket
 import sys
@@ -27,7 +28,7 @@ else:
     from adaptateur_evenements import adapter
 
 TOPIC = 'evenements-monde-v1'
-SERVEUR_KAFKA = 'localhost:9092'
+SERVEUR_KAFKA = os.environ.get('KAFKA_BOOTSTRAP_SERVERS', 'localhost:9092')
 HOTE, PORT = '0.0.0.0', 8765
 
 

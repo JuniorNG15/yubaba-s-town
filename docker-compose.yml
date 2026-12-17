@@ -66,6 +66,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+    command: ["python", "backend/serveur.py"]
+    ports:
+      - "8780:8780"
+      - "8765:8765"
     depends_on:
       - kafka
       - postgres
@@ -75,20 +79,20 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       DATABASE_URL: postgresql://simulation:simulation@postgres:5432/monde_vivant
       OLLAMA_HOST: http://ollama:11434
+      OLLAMA_URL: http://ollama:11434
       LAYA_URL: http://laya:8081/decider
-      SIMULATION_MODE: async
-      AGENT_COUNT: 30
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8780/api/state"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     volumes:
       - ./simulation:/app/simulation
       - ./platform:/app/platform
       - ./backend:/app/backend
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+      - ./config:/app/config
+      - ./data:/app/data
 
   indicators:
     build:

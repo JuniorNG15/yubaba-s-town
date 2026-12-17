@@ -138,8 +138,8 @@ def creer_habitant(
         zone=zone,
     )
     # Assignation des composants IA selon le tier
-    modele_s1 = "qwen2.5:0.5b-instruct"
-    modele_s2 = "qwen2.5:7b-instruct"
+    modele_s1 = "qwen2.5:1.5b-instruct"
+    modele_s2 = "qwen2.5:3b-instruct"
     h.system1 = Systeme1(modele=modele_s1, llm_client=llm_client)
     h.system2 = Systeme2(modele=modele_s2, llm_client=llm_client)
     # Le routage S1/S2 passe par le service Laya (HTTP POST /decider, port 8081).

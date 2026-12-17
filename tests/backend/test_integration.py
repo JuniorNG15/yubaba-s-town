@@ -25,7 +25,7 @@ def test_run_complet_simulation():
     habitants = [
         creer_habitant("c-001", "Mara", "soignante", "haut", 0.9, 0.2, 0.8, 0.0, 1.0, ["Dispensaire", "Marché"], 5, "1B", (0.0, 60.0), "peripherie"),
         creer_habitant("c-002", "Tomas", "commerçant", "bas", 0.5, 0.5, 0.3, 0.2, 0.8, ["Marché", "Puits"], 5, "1B", (-40.0, 0.0), "centre"),
-        creer_habitant("c-003", "Ilse", "parent", "bas", 0.6, 0.7, 0.5, 0.3, 0.3, ["École", "Marché", "Puits"], 3, "7B", (0.0, 0.0), "centre"),
+        creer_habitant("c-003", "Ilse", "parent", "bas", 0.6, 0.7, 0.5, 0.3, 0.3, ["École", "Marché", "Puits"], 3, "3B", (0.0, 0.0), "centre"),
         creer_habitant("c-004", "Bram", "sceptique", "bas", 0.2, 0.3, 0.1, 0.4, 0.9, ["Atelier", "Marché", "Puits"], 2, "1B", (40.0, 0.0), "centre"),
         creer_habitant("c-005", "Noa", "personne âgée", "haut", 0.8, 0.4, 0.6, 0.1, 0.2, ["Marché", "Dispensaire", "Puits"], 3, "1B", (0.0, -60.0), "peripherie"),
         creer_habitant("c-006", "Oren", "ouvrier", "bas", 0.45, 0.55, 0.3, 0.2, 0.8, ["Atelier", "Marché"], 2, "1B", (20.0, -20.0), "centre"),
