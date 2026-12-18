@@ -385,9 +385,8 @@ func disposer() -> void:
 	var fiche_position := Vector2(12, 216)
 	var fiche_taille := Vector2(largeur_gauche, maxf(70, courbes.position.y - fiche_position.y - 12))
 	village.label_details.custom_minimum_size = Vector2.ZERO
-	for fiche in [village.panneau_details, village.panneau_conversations]:
-		fiche.position = fiche_position
-		fiche.size = fiche_taille
+	onglets_conversations.position = fiche_position
+	onglets_conversations.size = fiche_taille
 	village.panneau_etat.size.x = largeur_gauche
 	village.label_annonce.size.x = largeur_gauche - 24
 	village.label_statistiques.size.x = largeur_gauche - 24

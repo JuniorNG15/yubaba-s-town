@@ -126,6 +126,7 @@ var label_commandes: Label
 var label_annonce: Label
 var label_conversations: Label
 var panneau_conversations: PanelContainer
+var onglets_conversations: TabContainer
 var panneau_details: PanelContainer
 var label_details: Label
 var bouton_pause: Button
@@ -742,10 +743,33 @@ func creer_interface() -> void:
 	label_annonce.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	interface.add_child(label_annonce)
 
+	panneau_details = PanelContainer.new()
+	panneau_details.position = Vector2(18, 230)
+	panneau_details.size = Vector2(380, 250)
+	panneau_details.visible = false
+	interface.add_child(panneau_details)
+
+	label_details = Label.new()
+	label_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_details.add_theme_font_size_override("font_size", 14)
+	label_details.custom_minimum_size = Vector2(350, 220)
+	var defilement_details := ScrollContainer.new()
+	defilement_details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panneau_details.add_child(defilement_details)
+	label_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	defilement_details.add_child(label_details)
+
 	panneau_conversations = PanelContainer.new()
 	panneau_conversations.position = Vector2(12, 216)
 	panneau_conversations.size = Vector2(334, 150)
-	interface.add_child(panneau_conversations)
+
+	onglets_conversations := TabContainer.new()
+	onglets_conversations.position = Vector2(12, 216)
+	onglets_conversations.size = Vector2(334, 150)
+	onglets_conversations.add_tab("Résumé", panneau_conversations)
+	onglets_conversations.add_tab("Détails agent", panneau_details)
+	interface.add_child(onglets_conversations)
+
 	var defilement_conversations := ScrollContainer.new()
 	defilement_conversations.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panneau_conversations.add_child(defilement_conversations)
@@ -762,22 +786,6 @@ func creer_interface() -> void:
 	bouton_pause.pressed.connect(basculer_pause)
 	interface.add_child(bouton_pause)
 
-	panneau_details = PanelContainer.new()
-	panneau_details.position = Vector2(18, 230)
-	panneau_details.size = Vector2(380, 250)
-	panneau_details.visible = false
-	interface.add_child(panneau_details)
-
-	label_details = Label.new()
-	label_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_details.add_theme_font_size_override("font_size", 14)
-	label_details.custom_minimum_size = Vector2(350, 220)
-	var defilement := ScrollContainer.new()
-	defilement.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panneau_details.add_child(defilement)
-	label_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	defilement.add_child(label_details)
-
 
 func basculer_pause() -> void:
 	lecture.en_pause = not en_pause
@@ -785,12 +793,12 @@ func basculer_pause() -> void:
 
 
 func actualiser_details() -> void:
-	if not is_instance_valid(panneau_details):
+	if not is_instance_valid(onglets_conversations):
 		return
 
 	var id := presentation.resoudre(selection)
 	if id.is_empty():
-		panneau_details.visible = false
+		onglets_conversations.current_tab = 0
 		label_conversations.show()
 		panneau_conversations.visible = not label_conversations.text.is_empty()
 		return
@@ -805,9 +813,6 @@ func actualiser_details() -> void:
 		if not conversation["reponse"].is_empty():
 			dialogues.append("%s : %s" % [conversation["b"], conversation["reponse"]])
 
-	panneau_details.visible = true
-	label_conversations.hide()
-	panneau_conversations.hide()
 	label_details.text = (
 		"%s\n" % h.nom
 		+ "Rôle : %s\n" % h.role
