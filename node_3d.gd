@@ -28,6 +28,7 @@ const ETATS := {
 
 const COULEUR_RUMEUR := Color("#ff9500")
 const SOL_TAILLE := 34.0
+const MAX_CONVERSATIONS_AFFICHEES := 300
 
 # Les positions utilisent X et Z : Y représente la hauteur.
 # Chaque bâtiment possède une position et une taille en 3D.
@@ -112,6 +113,8 @@ var ids_recus: Dictionary:
 	get: return flux.ids_recus
 var conv_tour: Array[Dictionary]:
 	get: return presentation.conversations
+var historique_conversations: Array[Dictionary]:
+	get: return presentation.historique_conversations
 var lieux_fermes: Dictionary:
 	get: return presentation.lieux.lieux_fermes
 
@@ -126,7 +129,13 @@ var label_commandes: Label
 var label_annonce: Label
 var label_conversations: Label
 var panneau_conversations: PanelContainer
-var onglets_conversations: TabContainer
+var corps_conversations: VBoxContainer
+var liste_conversations: ItemList
+var bouton_conversations: Button
+var bouton_reduire_conversations: Button
+var conversations_ouvertes := true
+var conversations_reduites := false
+var conversations_affichees := -1
 var panneau_details: PanelContainer
 var label_details: Label
 var bouton_pause: Button
@@ -743,42 +752,71 @@ func creer_interface() -> void:
 	label_annonce.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	interface.add_child(label_annonce)
 
+	bouton_conversations = Button.new()
+	bouton_conversations.text = "Conversations (0)"
+	bouton_conversations.position = Vector2(12, 196)
+	bouton_conversations.tooltip_text = "Afficher ou masquer les conversations"
+	bouton_conversations.pressed.connect(basculer_conversations)
+	interface.add_child(bouton_conversations)
+
+	panneau_conversations = PanelContainer.new()
+	panneau_conversations.position = Vector2(12, 230)
+	panneau_conversations.size = Vector2(334, 300)
+	interface.add_child(panneau_conversations)
+
+	var boite_conversations := VBoxContainer.new()
+	boite_conversations.add_theme_constant_override("separation", 6)
+	panneau_conversations.add_child(boite_conversations)
+
+	var entete_conversations := HBoxContainer.new()
+	var titre_conversations := Label.new()
+	titre_conversations.text = "Échanges entre habitants"
+	titre_conversations.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titre_conversations.add_theme_color_override("font_color", Color("#d8c9f3"))
+	entete_conversations.add_child(titre_conversations)
+	bouton_reduire_conversations = Button.new()
+	bouton_reduire_conversations.text = "–"
+	bouton_reduire_conversations.tooltip_text = "Réduire le panneau"
+	bouton_reduire_conversations.pressed.connect(basculer_corps_conversations)
+	entete_conversations.add_child(bouton_reduire_conversations)
+	boite_conversations.add_child(entete_conversations)
+
+	corps_conversations = VBoxContainer.new()
+	corps_conversations.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	boite_conversations.add_child(corps_conversations)
+
+	liste_conversations = ItemList.new()
+	liste_conversations.custom_minimum_size = Vector2(0, 120)
+	liste_conversations.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	liste_conversations.item_selected.connect(selectionner_conversation)
+	corps_conversations.add_child(liste_conversations)
+
+	label_conversations = Label.new()
+	label_conversations.add_theme_font_size_override("font_size", 14)
+	label_conversations.add_theme_color_override("font_color", Color("#d8c9f3"))
+	label_conversations.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_conversations.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var defilement_conversations := ScrollContainer.new()
+	defilement_conversations.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	defilement_conversations.custom_minimum_size = Vector2(0, 110)
+	defilement_conversations.add_child(label_conversations)
+	corps_conversations.add_child(defilement_conversations)
+
 	panneau_details = PanelContainer.new()
-	panneau_details.position = Vector2(18, 230)
-	panneau_details.size = Vector2(380, 250)
+	panneau_details.position = Vector2(12, 230)
+	panneau_details.size = Vector2(334, 300)
 	panneau_details.visible = false
 	interface.add_child(panneau_details)
 
 	label_details = Label.new()
 	label_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label_details.add_theme_font_size_override("font_size", 14)
-	label_details.custom_minimum_size = Vector2(350, 220)
+	label_details.custom_minimum_size = Vector2(300, 260)
 	var defilement_details := ScrollContainer.new()
 	defilement_details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panneau_details.add_child(defilement_details)
 	label_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	defilement_details.add_child(label_details)
-
-	panneau_conversations = PanelContainer.new()
-	panneau_conversations.position = Vector2(12, 216)
-	panneau_conversations.size = Vector2(334, 150)
-
-	onglets_conversations := TabContainer.new()
-	onglets_conversations.position = Vector2(12, 216)
-	onglets_conversations.size = Vector2(334, 150)
-	onglets_conversations.add_tab("Résumé", panneau_conversations)
-	onglets_conversations.add_tab("Détails agent", panneau_details)
-	interface.add_child(onglets_conversations)
-
-	var defilement_conversations := ScrollContainer.new()
-	defilement_conversations.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panneau_conversations.add_child(defilement_conversations)
-	label_conversations = Label.new()
-	label_conversations.add_theme_font_size_override("font_size", 14)
-	label_conversations.add_theme_color_override("font_color", Color("#d8c9f3"))
-	label_conversations.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_conversations.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	defilement_conversations.add_child(label_conversations)
 
 	bouton_pause = Button.new()
 	bouton_pause.text = "Pause"
@@ -792,16 +830,68 @@ func basculer_pause() -> void:
 	bouton_pause.text = "Reprendre" if en_pause else "Pause"
 
 
+func basculer_conversations() -> void:
+	conversations_ouvertes = not conversations_ouvertes
+	panneau_conversations.visible = conversations_ouvertes and presentation.resoudre(selection).is_empty()
+
+
+func basculer_corps_conversations() -> void:
+	conversations_reduites = not conversations_reduites
+	corps_conversations.visible = not conversations_reduites
+	bouton_reduire_conversations.text = "+" if conversations_reduites else "–"
+
+
+func selectionner_conversation(index: int) -> void:
+	var historique := presentation.historique_conversations
+	var debut := maxi(0, historique.size() - MAX_CONVERSATIONS_AFFICHEES)
+	var vrai := debut + index
+	if vrai < 0 or vrai >= historique.size():
+		return
+	afficher_conversation(historique[vrai])
+
+
+func afficher_conversation(c: Dictionary) -> void:
+	label_conversations.text = "Tour %s · %s\n%s : %s\n%s : %s" % [
+		str(c.get("tour", 0)), str(c.get("lieu", "")),
+		str(c.get("a", "")), str(c.get("texte", "")),
+		str(c.get("b", "")), str(c.get("reponse", ""))
+	]
+
+
+func actualiser_conversations() -> void:
+	if not is_instance_valid(liste_conversations):
+		return
+	var historique := presentation.historique_conversations
+	bouton_conversations.text = "Conversations (%d)" % historique.size()
+	if historique.size() == conversations_affichees:
+		return
+	conversations_affichees = historique.size()
+	liste_conversations.clear()
+	var debut := maxi(0, historique.size() - MAX_CONVERSATIONS_AFFICHEES)
+	for i in range(debut, historique.size()):
+		var c := historique[i]
+		var libelle := "T%s · %s ↔ %s" % [
+			str(c.get("tour", 0)), str(c.get("a", "")), str(c.get("b", ""))]
+		if not str(c.get("lieu", "")).is_empty():
+			libelle += " · %s" % str(c.get("lieu", ""))
+		liste_conversations.add_item(libelle)
+	if liste_conversations.item_count > 0:
+		var dernier := liste_conversations.item_count - 1
+		liste_conversations.select(dernier)
+		selectionner_conversation(dernier)
+
+
 func actualiser_details() -> void:
-	if not is_instance_valid(onglets_conversations):
+	if not is_instance_valid(panneau_details):
 		return
 
 	var id := presentation.resoudre(selection)
 	if id.is_empty():
-		onglets_conversations.current_tab = 0
-		label_conversations.show()
-		panneau_conversations.visible = not label_conversations.text.is_empty()
+		panneau_details.visible = false
+		panneau_conversations.visible = conversations_ouvertes
 		return
+	panneau_details.visible = true
+	panneau_conversations.visible = false
 
 	var h: PresentationState.Habitant = habitants[id]
 	var dialogues := PackedStringArray()
@@ -876,33 +966,7 @@ func actualiser_interface() -> void:
 
 	label_annonce.text = annonce if annonce != "" else ""
 
-	var lignes_conversations: Array[String] = []
-	for conversation in conv_tour:
-		var texte := str(conversation.get("texte", ""))
-		var reponse := str(conversation.get("reponse", ""))
-		if not texte.is_empty() or not reponse.is_empty():
-			lignes_conversations.append("%s : %s\n%s : %s" % [
-				str(conversation.get("a", "")), texte,
-				str(conversation.get("b", "")), reponse
-			])
-			continue
-		var type_message := str(conversation.get("msg", "puits"))
-		var couleur_message := "Puits" if type_message == "puits" else "Contacts"
-		var statut_message := "accepté" if bool(conversation.get("ok", false)) else "refusé"
-		lignes_conversations.append(
-			"%s → %s : %s (%s)" % [
-				str(conversation.get("a", "")),
-				str(conversation.get("b", "")),
-				couleur_message,
-				statut_message
-			]
-		)
-	label_conversations.text = (
-		"Conversations du tour :\n" + "\n".join(lignes_conversations)
-		if not lignes_conversations.is_empty()
-		else ""
-	)
-
+	actualiser_conversations()
 	actualiser_details()
 
 

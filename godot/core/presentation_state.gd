@@ -34,6 +34,8 @@ var habitants: Dictionary = {}
 var ids_par_nom: Dictionary = {}
 var rag_par_habitant: Dictionary = {}
 var conversations: Array[Dictionary] = []
+var historique_conversations: Array[Dictionary] = []
+const MAX_HISTORIQUE_CONVERSATIONS := 400
 var annonce := ""
 var lieux := Registre.new()
 var indicateurs: Dictionary = {}
@@ -125,12 +127,18 @@ func appliquer(e: Dictionary, tour: int) -> bool:
 		"rag":
 			rag_par_habitant[id] = e.get("rag", e.get("documents", e))
 		"conversation":
-			conversations.append({
+			var echange := {
+				"tour": tour,
 				"a": str(e.get("avec", "")), "b": nom,
 				"msg": str(e.get("message", "puits")), "ok": bool(e.get("accepte", false)),
 				"texte": str(e.get("texte", "")), "reponse": str(e.get("reponse", "")),
+				"lieu": str(e.get("lieu", "")),
 				"auditeur_id": id, "interlocuteur_id": str(e.get("interlocuteur_id", resoudre(str(e.get("avec", "")))))
-			})
+			}
+			conversations.append(echange)
+			historique_conversations.append(echange)
+			if historique_conversations.size() > MAX_HISTORIQUE_CONVERSATIONS:
+				historique_conversations.pop_front()
 		"indicateurs":
 			indicateurs = e
 			var point := compter_sir()
@@ -166,6 +174,7 @@ func vider() -> void:
 	ids_par_nom.clear()
 	rag_par_habitant.clear()
 	conversations.clear()
+	historique_conversations.clear()
 	lieux.lieux_fermes.clear()
 	annonce = ""
 	indicateurs = {}

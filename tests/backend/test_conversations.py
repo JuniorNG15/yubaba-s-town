@@ -93,7 +93,10 @@ def test_conversation_repli_si_llm_echoue():
     fake = FauxClientConversation(ok=False)
     monde = _monde_avec(fake)
     evts = monde.avancer()
-    assert not [e for e in evts if e.get("type") == "agent.conversation"]
+    # Repli local : l'échange reste affiché même si le LLM échoue.
+    conversations = [e for e in evts if e.get("type") == "agent.conversation"]
+    assert len(conversations) == 1
+    assert conversations[0]["texte"] and conversations[0]["reponse"]
     assert len(fake.appels) == 1
     assert monde.stats["appels_conversation"] == 1
     assert monde.stats["replis_conversation"] == 1

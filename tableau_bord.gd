@@ -58,7 +58,6 @@ var tours := SpinBox.new()
 var pause_ctrl := SpinBox.new()
 var mode := OptionButton.new()
 var strategie := OptionButton.new()
-var archi := OptionButton.new()
 var habitant := OptionButton.new()
 var decision_habitant := OptionButton.new()
 var defilement_affectations := ScrollContainer.new()
@@ -67,6 +66,9 @@ var affectations: Dictionary = {}
 var rag := CheckButton.new()
 var conversations := CheckButton.new()
 var conversations_mode := OptionButton.new()
+var liste_conversations_bord := ItemList.new()
+var detail_conversations_bord := RichTextLabel.new()
+var conversations_affichees := -1
 var contenu := LineEdit.new()
 var cible := OptionButton.new()
 var valeur := HSlider.new()
@@ -213,7 +215,22 @@ func _ready() -> void:
 	ajouter_onglet("Intervenir", interventions)
 	var bilan := VBoxContainer.new()
 	ajouter_onglet("Bilan", bilan)
+	var conversations_onglet := VBoxContainer.new()
+	ajouter_onglet("Conversations", conversations_onglet)
 	construire_demarrage()
+	var titre_conversations := Label.new()
+	titre_conversations.text = "Échanges enregistrés — cliquez pour lire"
+	titre_conversations.add_theme_color_override("font_color", ACCENT)
+	conversations_onglet.add_child(titre_conversations)
+	liste_conversations_bord.custom_minimum_size = Vector2(0, 170)
+	liste_conversations_bord.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	liste_conversations_bord.item_selected.connect(afficher_conversation_bord)
+	conversations_onglet.add_child(liste_conversations_bord)
+	detail_conversations_bord.bbcode_enabled = false
+	detail_conversations_bord.scroll_active = true
+	detail_conversations_bord.custom_minimum_size = Vector2(0, 170)
+	detail_conversations_bord.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	conversations_onglet.add_child(detail_conversations_bord)
 	champ("Habitants", agents)
 	agents.min_value = 7
 	agents.max_value = 200
@@ -224,9 +241,6 @@ func _ready() -> void:
 	strategie.add_item("Règles")
 	strategie.add_item("Hybride")
 	champ("Stratégie générale", strategie)
-	archi.add_item("Modèle unique pour tous")
-	archi.add_item("Routeur Laya (indépendants)")
-	champ("Architecture", archi)
 	var titre_affectations := Label.new()
 	titre_affectations.text = "Stratégie par habitant"
 	titre_affectations.add_theme_color_override("font_color", ACCENT)
@@ -385,8 +399,11 @@ func disposer() -> void:
 	var fiche_position := Vector2(12, 216)
 	var fiche_taille := Vector2(largeur_gauche, maxf(70, courbes.position.y - fiche_position.y - 12))
 	village.label_details.custom_minimum_size = Vector2.ZERO
-	onglets_conversations.position = fiche_position
-	onglets_conversations.size = fiche_taille
+	village.panneau_conversations.position = fiche_position
+	village.panneau_conversations.size = fiche_taille
+	village.panneau_details.position = fiche_position
+	village.panneau_details.size = fiche_taille
+	village.bouton_conversations.position = Vector2(12, fiche_position.y - 34)
 	village.panneau_etat.size.x = largeur_gauche
 	village.label_annonce.size.x = largeur_gauche - 24
 	village.label_statistiques.size.x = largeur_gauche - 24
@@ -430,7 +447,7 @@ func actualiser_recapitulatif() -> void:
 	defilement_affectations.custom_minimum_size.y = minf(4, lignes.size()) * recapitulatif.get_line_height() + 6
 
 func configuration() -> Dictionary:
-	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "archi": "routeur" if archi.selected == 1 else "unique", "rag": rag.button_pressed, "conversations": conversations.button_pressed, "conversations_mode": str(conversations_mode.get_item_metadata(conversations_mode.selected)), "graine": int(graine.value), "tours": int(tours.value), "pause": pause_ctrl.value, "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
+	var config := {"nombre_agents": int(agents.value), "mode": "synchrone" if mode.selected == 0 else "asynchrone", "strategie": "regles" if strategie.selected == 0 else "hybride", "rag": rag.button_pressed, "conversations": conversations.button_pressed, "conversations_mode": str(conversations_mode.get_item_metadata(conversations_mode.selected)), "graine": int(graine.value), "tours": int(tours.value), "pause": pause_ctrl.value, "beta": beta_ctrl.value, "gamma": gamma_ctrl.value, "delai_bulletin": int(delai_ctrl.value), "politique": str(politique_ctrl.get_item_metadata(politique_ctrl.selected))}
 	if not affectations.is_empty():
 		var carte := {}
 		for numero in affectations:
@@ -592,6 +609,41 @@ func actualiser_delais() -> void:
 	delais.text = "" if reception == "—" and application == "—" else (
 		"Délais moyens · réception %s\nAttente avant application %s" % [reception, application])
 
+func actualiser_conversations_bord() -> void:
+	if not is_instance_valid(village):
+		return
+	var historique: Array = village.historique_conversations
+	if historique.size() == conversations_affichees:
+		return
+	conversations_affichees = historique.size()
+	liste_conversations_bord.clear()
+	var debut := maxi(0, historique.size() - 300)
+	for i in range(debut, historique.size()):
+		var c: Dictionary = historique[i]
+		var libelle := "T%s · %s ↔ %s" % [
+			str(c.get("tour", 0)), str(c.get("a", "")), str(c.get("b", ""))]
+		if not str(c.get("lieu", "")).is_empty():
+			libelle += " · %s" % str(c.get("lieu", ""))
+		liste_conversations_bord.add_item(libelle)
+	if liste_conversations_bord.item_count > 0:
+		var dernier := liste_conversations_bord.item_count - 1
+		liste_conversations_bord.select(dernier)
+		afficher_conversation_bord(dernier)
+
+
+func afficher_conversation_bord(index: int) -> void:
+	var historique: Array = village.historique_conversations
+	var debut := maxi(0, historique.size() - 300)
+	var vrai := debut + index
+	if vrai < 0 or vrai >= historique.size():
+		return
+	var c: Dictionary = historique[vrai]
+	detail_conversations_bord.text = "Tour %s · %s\n%s : %s\n\n%s : %s" % [
+		str(c.get("tour", 0)), str(c.get("lieu", "")),
+		str(c.get("a", "")), str(c.get("texte", "")),
+		str(c.get("b", "")), str(c.get("reponse", ""))]
+
+
 func effacer() -> void:
 	donnees.clear()
 	temporel.clear()
@@ -611,6 +663,7 @@ func effacer() -> void:
 	horloge.text = ""
 
 func _process(_delta: float) -> void:
+	actualiser_conversations_bord()
 	if village.tours_appliques.is_empty():
 		return
 	horloge.text = "Tour affiché : %d" % village.tour

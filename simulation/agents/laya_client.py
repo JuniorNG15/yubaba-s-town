@@ -37,9 +37,11 @@ from typing import Any
 class LayaClient:
     """Client vers le service Laya (HTTP)."""
 
-    def __init__(self, url: str = "http://localhost:8081/decider", timeout: float = 0.5, graine: int = 42):
+    def __init__(self, url: str = "http://localhost:8081/decider", timeout: float | None = None, graine: int = 42):
+        import os
+
         self.url = url
-        self.timeout = timeout
+        self.timeout = float(timeout if timeout is not None else os.environ.get("LAYA_TIMEOUT", "60.0"))
         self.rng = random.Random(graine)
         self.disponible = None  # None = non testé, True/False après premier appel
 

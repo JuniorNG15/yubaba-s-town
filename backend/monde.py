@@ -617,8 +617,6 @@ class Monde:
         """Un échange libre par paire coprésente et par tour (sans plafond global)."""
         if not self.conversation_active:
             return
-        if self.mode_conversation != "local" and self.llm_client is None:
-            return
         deja_vus: set[tuple[str, str]] = set()
         faits = 0
         for contact in contacts:
@@ -633,7 +631,7 @@ class Monde:
             deja_vus.add(cle)
             faits += 1
             self.stats["appels_conversation"] += 1
-            if self.mode_conversation == "local":
+            if self.mode_conversation == "local" or self.llm_client is None:
                 echange = generer_echange_local(
                     self._profil_conversation(a),
                     self._profil_conversation(b),
@@ -649,8 +647,13 @@ class Monde:
                     temperature=self.temperature_conversation,
                 )
             if echange is None:
+                # Repli local : un échange doit toujours être affiché au front.
                 self.stats["replis_conversation"] += 1
-                continue
+                echange = generer_echange_local(
+                    self._profil_conversation(a),
+                    self._profil_conversation(b),
+                    contact["lieu"],
+                )
             metriques = echange.get("metadonnees") or {}
             self.stats["tokens_conversation_entree"] += metriques.get("tokens_entree", 0)
             self.stats["tokens_conversation_sortie"] += metriques.get("tokens_sortie", 0)

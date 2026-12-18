@@ -86,7 +86,11 @@ class RouteurDecision:
         if laya_url is None:
             laya_url = os.environ.get("LAYA_URL", "http://localhost:8081/decider")
         self.rng = random.Random(graine)
-        self.laya = LayaClient(url=laya_url, timeout=0.5, graine=graine)
+        self.laya = LayaClient(
+            url=laya_url,
+            timeout=float(os.environ.get("LAYA_TIMEOUT", "60.0")),
+            graine=graine,
+        )
 
     def evaluer(self, contexte: ContexteDecision) -> SortieRouteur:
         """Retourne le niveau de décision et le motif d'escalade via Laya."""

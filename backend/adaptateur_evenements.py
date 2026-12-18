@@ -102,7 +102,20 @@ def adapter(e: dict) -> list[dict]:
                       lieu=e.get("lieu", ""))]
 
     if type_evt == "indicator.emergence":
-        entropie = float(e.get("E", 0.0) or 0.0)
+        parts = {
+            "contacts": max(0.0, float(e.get("A_contacts", 0.0) or 0.0)),
+            "puits": max(0.0, float(e.get("A_puits", 0.0) or 0.0)),
+            "invente": max(0.0, float(e.get("A_invente", 0.0) or 0.0)),
+        }
+        total = sum(parts.values())
+        if total > 0:
+            parts = {cle: valeur / total for cle, valeur in parts.items()}
+            accord = max(parts.values())
+            exactitude = parts["contacts"]
+        else:
+            accord = exactitude = 0.0
+        infectieux = int(e.get("I", 0) or 0)
+        retablis = int(e.get("R", 0) or 0)
         extra = {}
         if isinstance(e.get("llm"), dict):
             extra["llm"] = e["llm"]
@@ -110,10 +123,16 @@ def adapter(e: dict) -> list[dict]:
             extra["temporel"] = e["temporel"]
         return [_base(e, "indicateurs",
                       S=int(e.get("S", 0) or 0),
-                      I=int(e.get("I", 0) or 0),
-                      R=int(e.get("R", 0) or 0),
-                      accord=round(max(0.0, min(1.0, 1.0 - entropie)), 4),
-                      exactitude=float(e.get("confiance", 0.0) or 0.0),
+                      I=infectieux,
+                      R=retablis,
+                      accord=round(accord, 4),
+                      exactitude=round(exactitude, 4),
+                      contexte_commun=round(accord * exactitude, 4),
+                      rumeur=float(e.get("rumeur", parts.get("puits", 0.0)) or 0.0),
+                      confiance=float(e.get("confiance", 0.0) or 0.0),
+                      comportement=float(e.get("comportement", 0.0) or 0.0),
+                      contagion=infectieux,
+                      cumul=infectieux + retablis,
                       A_contacts=e.get("A_contacts", 0.0),
                       A_puits=e.get("A_puits", 0.0),
                       A_invente=e.get("A_invente", 0.0),

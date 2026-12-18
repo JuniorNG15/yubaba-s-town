@@ -1137,3 +1137,35 @@ active. Ils créent des événements et des topics ; ce ne sont pas des lectures
 
 Prochaine étape recommandée : résynchroniser `test_tableau_bord.gd` avec l'UI actuelle, puis produire/enregistrer la vidéo selon le scénario du PDF.
 
+
+## Séance 18 décembre 2026 — conversations visibles (3D + tableau de bord)
+
+- **Cause racine n°1** : le commit `9d54761` cassait la compilation GDScript
+  (`onglets_conversations` attribut non déclaré, variable locale dans `node_3d.gd:766`,
+  référence orpheline dans `tableau_bord.gd`). Toute la scène ne chargeait plus, donc
+  ni agents ni conversations. `onglets_conversations` supprimé ; `node_3d.gd`,
+  `presentation_state.gd` et `tableau_bord.gd` compilent (`--check-only`).
+- **Cause racine n°2** : en mode `llm`, `backend/monde.py::_conversations` sautait le
+  repli quand l'appel LLM échouait (`replis_conversation += 1; continue`) → aucune
+  conversation émise. Désormais repli sur `generer_echange_local(...)`, `llm_client is
+  None` hors mode local traité de la même façon. `test_conversation_repli_si_llm_echoue`
+  mis à jour.
+- **Historique** : `godot/core/presentation_state.gd` — `historique_conversations`
+  (max 400, champs `tour, a, b, msg, ok, texte, reponse, lieu, auditeur_id,
+  interlocuteur_id`), vidé dans `effacer()`.
+- **Carte 3D** : `node_3d.gd` — bouton « Conversations (N) », panneau repliable
+  (`basculer_conversations`, `basculer_corps_conversations`), liste + détail
+  (`selectionner_conversation`, `afficher_conversation`, `actualiser_conversations`).
+  Le panneau fiche agent et le panneau conversations sont exclusifs ; `actualiser_details`
+  réécrit sans `TabContainer`.
+- **Tableau de bord** : `tableau_bord.gd` — 5e onglet « Conversations »
+  (`liste_conversations_bord`, `detail_conversations_bord`,
+  `actualiser_conversations_bord`, `afficher_conversation_bord`), panneaux repositionnés.
+- **Tests** : backend **72 réussis, 1 échec préexistant**
+  (`test_laya_service_utilise_croyances`) ; `test_node_3d.gd` 0 échec (assertions
+  historique ajoutées) ; `test_tableau_bord.gd` toujours obsolète ; validation
+  `--validation --run-id=10ed442d-...` OK (839 événements, 60 conversations).
+- **État git** : modifications non committées sur `integre/rag-social-v2` (backend,
+  Godot, tests, docs non suivis). Push en attente de validation utilisateur.
+- **Autre PC** : `git pull`, `docker compose up -d`, `python backend/serveur.py`, puis
+  Godot (le serveur lance le pont) ; mode Direct via `lancer_mvp.ps1 -Mode Direct`.
